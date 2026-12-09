@@ -486,10 +486,7 @@ class TranslationService(BaseService):
                          unlike streaming a specific page's text). ``None``
                          (the default, and what every CLI call passes) means
                          no progress reporting — only the webui's background
-                         job runner passes one. Previously silently
-                         unsupported on this parallel path (only the local
-                         console ``tqdm`` bar reported anything, invisible to
-                         a caller running this in a background thread).
+                         job runner passes one.
 
         Returns:
             The translated text for every page, in original page order
@@ -650,8 +647,8 @@ class TranslationService(BaseService):
                           are separate callbacks). Same sequential-only
                           restriction as ``on_progress``, and not called at
                           all for a page that errors (the error message is
-                          still printed and appended to the returned text,
-                          same as before this existed — a webui job just
+                          still printed and appended to the returned text;
+                          a webui job just
                           won't get a live ping for that one page, only the
                           final result once everything finishes).
 

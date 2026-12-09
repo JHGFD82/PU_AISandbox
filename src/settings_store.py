@@ -12,21 +12,9 @@ over a network call, never as part of syncing files between machines. That
 reasoning does not extend to placing ``settings.toml`` itself in a synced folder
 (Dropbox, iCloud, etc.) — never do that.
 
-``settings.toml`` replaces four things that used to be separate files:
-
-- ``.env`` — professor names/keys and optional feature secrets
-  (``WEBUI_PASSPHRASE_HASH``, ``WEBUI_SESSION_SECRET``).
-- The API-key half of ``apis.json`` (the endpoint *definitions* — base URL,
-  timeout, etc. — moved into the ``settings.*.toml`` layering; see
-  ``src/settings.py`` and ``src/services/api_config.py``).
-- ``data_sources.json`` — this installation's own list of external/remote
-  usage-data sources, which is exactly the kind of private, per-installation
-  knowledge that belongs here rather than in a shared file.
-
 Uses ``tomlkit`` rather than the standard library's ``tomllib`` because
-``tomllib`` is read-only — ``tomlkit`` reads and writes TOML while
-preserving comments and formatting, the same safety property ``.env``
-editing relied on via ``python-dotenv``'s ``set_key``/``unset_key``.
+``tomllib`` is read-only. ``tomlkit`` reads and writes TOML while preserving
+comments and formatting.
 
 Schema::
 
@@ -277,10 +265,6 @@ def add_professor(netid: str, name: str, key: str, backup_key: str | None = None
         # start again — and the web interface replaces one in place, so nothing
         # has to be removed at all. Said before the removal, because the
         # removal is the rarer thing and the harder one.
-        #
-        # This used to name `env remove-professor`, which has never existed
-        # under any command, so the one instruction it gave could not be
-        # followed. Nothing here removes a professor; the file does.
         raise ValueError(
             f"The netID '{netid}' is already configured, for "
             f"{existing[netid]['name']}.\n"
@@ -389,7 +373,7 @@ def remove_professor(identifier: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# External/remote usage-data sources (formerly data_sources.json)
+# External/remote usage-data sources
 # ---------------------------------------------------------------------------
 
 @dataclass

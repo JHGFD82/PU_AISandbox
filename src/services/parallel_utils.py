@@ -183,21 +183,10 @@ _QUIET_LOGGERS = (
 # them: the first run to start makes the change, the last to finish puts it
 # back, and the ones in between leave it alone.
 #
-# Counting is what makes that work, and leaving it out was a real fault rather
-# than an oversight about a case that never happens. Two runs that *overlap*
-# — the first starting, the second starting, the first finishing, the second
-# finishing — each took their own snapshot of where logging was going, and the
-# second one's snapshot was of the first one's arrangement rather than of the
-# original. Putting that back left the first run's handler attached with
-# nothing to remove it, so every later line in the program was printed twice;
-# after the next overlapping pair, three times. The quietened loggers above
-# stayed quiet for good, too, so the record of what was sent to the AI service
-# simply stopped.
-#
-# At the terminal only one run happens at a time, so none of this ever showed.
-# The web interface runs one job per conversation and nothing stops two of them
-# overlapping — and it is the long-running one, where a process stays up for
-# days and the doubling accumulates.
+# Counting overlapping runs prevents one run from restoring another run's
+# temporary logging arrangement. That would leave extra handlers attached or
+# loggers quiet after the jobs finish. Web jobs in different conversations can
+# overlap, so the original arrangement must be restored only after all finish.
 _swap_lock = threading.Lock()
 _swap_depth = 0
 _undo_swap: Optional[Callable[[], None]] = None

@@ -592,8 +592,7 @@ class ConversationStore:
     def _move_loose_files_into_folders(self) -> None:
         """Put each conversation saved as a loose file into a folder of its own.
 
-        Conversations used to be single files sitting side by side. They now
-        each have a folder, so that everything belonging to one — the
+        Each conversation has a folder so that everything belonging to it — the
         documents supplied to it, the files a job produced, the settings that
         produced them — can sit together where a person can find it.
 
@@ -785,7 +784,7 @@ class ConversationStore:
 
         Written atomically (to a temp file in the same directory, then
         renamed into place) rather than with a direct ``write_text()``.
-        This matters now that a background job (``jobs.py``) can be saving
+        This matters because a background job (``jobs.py``) can be saving
         a conversation from its own thread — appending a progress message
         — at the same moment the browser polls ``GET
         /api/conversations/{id}`` and reads this same file: a plain

@@ -93,9 +93,8 @@ def export_conversation(conversation: Any, fmt: str, output_path: str) -> None:
         raise ExportError(f"Unsupported export format '{fmt}'. Supported: {supported}.")
 
     content = build_transcript(conversation)
-    # Named one by one, with no catch-all. The last branch used to be a bare
-    # else meaning "Markdown", so adding a format here would have written a
-    # Markdown file to whatever extension it was given, silently.
+    # Name each format explicitly so an added format cannot silently use
+    # the wrong writer.
     if fmt == "docx":
         save_to_docx(content, output_path, label="Conversation")
     elif fmt == "pdf":

@@ -331,11 +331,7 @@ class SandboxProcessor(*_discover_plugin_mixins(), _FileTypeMixin, _CommandMixin
 
         # When routing somewhere other than the sandbox, the service is told so
         # and settles the rest itself — the connection, the name its usage is
-        # recorded under, and where its model name comes from. This used to be
-        # done by reaching in afterwards and replacing the client and the
-        # _get_model method, which is how the endpoint's own settings came to be
-        # read and ignored and how its usage came to be recorded as though the
-        # sandbox had answered it.
+        # recorded under, and where its model name comes from.
         api_config = object.__getattribute__(self, "_api_config")
         if api_config is not None and hasattr(val, "use_endpoint"):
             val.use_endpoint(api_config)

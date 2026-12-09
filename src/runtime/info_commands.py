@@ -34,10 +34,7 @@ def list_optional_settings() -> list[SettingField]:
 
     Shared by both the CLI (``--show-config``/``settings list``) and the web
     UI's settings page, so the two never drift on what counts as a known,
-    safe-to-edit dotted path. That was written down here before it was true:
-    the terminal listing went to the plugin registry directly and so left out
-    every endpoint credential, which the browser listed. Both now come through
-    here.
+    safe-to-edit dotted path.
 
     Returns:
         Every known setting, sorted by section then path. Endpoint credentials

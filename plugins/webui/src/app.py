@@ -983,10 +983,8 @@ def _chat_error_message(error: Exception) -> str:
       details such as file paths or the metadata a provider attached to its
       error. Those get a short, plain reply instead.
 
-    Either way the full error and its traceback are written to the server log
-    — which previously wasn't happening at all, so a failed chat turn left no
-    trace anywhere for whoever had to explain it afterwards. Unrecognised
-    errors are given a short reference code that appears both in the log line
+    Either way the full error and its traceback are written to the server log.
+    Unrecognised errors are given a short reference code that appears both in the log line
     and in the browser message, so a professor can quote it and the person
     helping them can find the exact traceback.
 
@@ -1547,8 +1545,8 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
     def api_test_model(request: Request, model_name: str, body: TestModelBody):
         """Try a model already in the catalog again and save what comes back.
 
-        The way to correct an entry recorded before any of this existed, when
-        a model added automatically was simply assumed unable to read images.
+        Refreshes capability information, including whether the model can
+        read images.
         """
         _require_unlocked(request)
         professor = _validated_professor(body.professor)
@@ -1928,21 +1926,14 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         from src.paths import PACKAGE_ROOT
 
         install = sys.modules["_pu_webui_plugin_install"]
-        # The same folder the loader scans, named the same way it is named
-        # everywhere else in this file. Worked out here by counting parents it
-        # came to one short — the repository root rather than the plugins
-        # folder inside it — so every install landed beside the code instead
-        # of among the plugins, was never found afterwards, and left a folder
-        # for the next attempt to collide with.
+        # Install into the same folder the plugin loader scans.
         try:
             with _reopen_if_this_fails():
                 installed = install.install_from_git(
                     body.repository, body.folder, PACKAGE_ROOT / "plugins")
         except install.InstallError as e:
-            # Written down as well as answered. A browser is not always what
-            # is looking, and until this was here a refused install left no
-            # trace anywhere — not in the page, which could not show it, and
-            # not in the log either.
+            # Keep a record of failed installs even if the browser cannot
+            # display the response.
             logging.warning("Could not install a plugin from %r into %r: %s",
                             body.repository, body.folder, e)
             raise HTTPException(400, str(e)) from e
@@ -2397,9 +2388,8 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
                 api_content=api_content,
             )
         )
-        # Saved immediately, before the model has replied at all — unlike
-        # the old one-shot version, a page refresh (or a failed call below)
-        # no longer loses the message that was actually sent.
+        # Save before the model replies so a page refresh or failed call
+        # does not lose the message that was sent.
         store.save(conv)
         # Falls back to the attached filename when the professor attached a
         # document without typing anything alongside it, so a title-

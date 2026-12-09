@@ -107,9 +107,7 @@ class ChatService(BaseService):
 
         # The shared helper every other service uses. It hands back what the
         # call cost, which is what this one additionally needs — the browser
-        # shows it under the reply. (This used to be a copy of the helper's
-        # body, made because the helper returned nothing; it returns the
-        # record now, so the copy is gone.)
+        # shows it under the reply.
         usage = self._record_response_usage(response, model)
         prompt_tokens: Optional[int] = usage.prompt_tokens if usage else None
         completion_tokens: Optional[int] = usage.completion_tokens if usage else None

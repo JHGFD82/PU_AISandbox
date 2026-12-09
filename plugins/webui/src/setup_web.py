@@ -74,13 +74,9 @@ _TEMPLATES_DIR = Path(__file__).parent / "templates"
 def _page(body: str, lede: str, script: str = "", error: str = "") -> str:
     """Draw one setup page in the shell every other page of the sandbox uses.
 
-    The shell was a string in this file with a stylesheet of its own — 28
-    colours, none of them the sandbox's. Somebody installing this saw one piece
-    of software and then, a moment later, what looked like another.
-
-    It is a template beside the rest now, so it includes the same design
-    system. Its layout stays its own: one narrow column, no top bar, nothing to
-    navigate. An installer is not a page of the application.
+    Uses a template beside the other pages and shares their design system.
+    Setup has its own layout: one narrow column, no top bar, nothing to
+    navigate.
 
     Args:
         body: The question being asked, as HTML.
@@ -375,11 +371,9 @@ def _panel_state(count: int):
 def _render_people(where) -> str:
     """Step two: who is using this, and the key their work is billed to.
 
-    Its own page rather than half of one. Two questions on a page meant the
-    second had to be kept in step with the first in the browser, and that is
-    exactly where the picker came to be emptied of the name just added. A page
-    that asks one thing is drawn from what is on disk each time it is asked
-    for, and so has nothing to keep in step.
+    The page asks only about people and reads their details from disk each
+    time it is opened, so it does not have to keep a model picker in step
+    with changes to the list of people.
     """
     from src.settings_store import get_source_id
 
@@ -630,12 +624,10 @@ document.getElementById("finish").addEventListener("click", async () => {
 </script>""")
 
 
-# There is no separate "all set" page any more. Setup no longer ends when the
-# folder exists — it carries on to ask who is using this and what they may send
-# to — so the last page is the one holding those two questions, and it says "All
-# set" in place once they are answered. It waits for the sandbox with
-# _wait_for_the_sandbox.html, the same wait the sandbox's own pages use after an
-# install or an update.
+# Setup asks where files go, who is using the sandbox, and which models they
+# may use. The last page says "All set" once those questions are answered, then
+# waits for the sandbox with _wait_for_the_sandbox.html — the same wait used
+# after an install or an update.
 
 
 def create_setup_app(on_complete) -> FastAPI:

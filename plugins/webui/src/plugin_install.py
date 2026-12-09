@@ -253,9 +253,8 @@ def _commands_named_in(folder: Path) -> list[str]:
     except OSError:
         return []
     # The annotation is stepped over rather than searched through: every
-    # plugin writes `commands: list[str] = [...]`, and a pattern that took the
-    # first pair of brackets after the name took the ones in `list[str]` and
-    # came back with nothing for every real plugin there is.
+    # plugin writes `commands: list[str] = [...]`. Searching the first pair of
+    # brackets after the name would read the annotation instead of the commands.
     found = re.search(r"^\s*commands\s*(?::[^=\n]*)?=\s*\[([^\]]*)\]",
                       source, re.M | re.S)
     if not found:

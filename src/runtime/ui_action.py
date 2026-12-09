@@ -455,8 +455,6 @@ def notes_target_field(group: str = "Notes") -> UiField:
 def apply_notes(fields: dict, *services: Any) -> None:
     """Put the note from a job form wherever the form said it should go.
 
-    The web interface used to hand the same note to both prompts and offer no
-    say in it, which is only one of the three things the command line can do.
     A note meant as a standing instruction ("always romanise names this way")
     belongs in one place; a note about the passage in hand belongs in the other,
     and putting it in both is not the same request.
@@ -469,8 +467,7 @@ def apply_notes(fields: dict, *services: Any) -> None:
         fields: The submitted form values. ``notes`` is the text and
                 ``notes_target`` is one of ``'both'``, ``'system'`` or
                 ``'user'``; anything else, including nothing at all, is read as
-                ``'both'`` — the answer that was given before the question was
-                asked, so an older saved job means what it always did.
+                ``'both'``.
         *services: The services to set it on. More than one where a job could
                    go down either of two paths (a document or a picture of
                    one), since which it will be is not known this early.

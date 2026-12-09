@@ -24,10 +24,9 @@ from src import settings_store
 
 # bcrypt's underlying algorithm only ever looks at the first 72 bytes of a
 # password — anything past that is silently ignored by the hash, not an
-# error. Older bcrypt releases (and the passlib wrapper this module used to
-# go through) truncated automatically; bcrypt 5+ raises instead. Truncating
-# ourselves here keeps behavior identical either way rather than depending
-# on which bcrypt version happens to be installed.
+# error. bcrypt releases before 5 truncate automatically; bcrypt 5+ raises
+# instead. Truncating here keeps behavior identical whichever version is
+# installed.
 _BCRYPT_MAX_BYTES = 72
 
 # How many wrong passphrases one computer may try before it has to wait, and

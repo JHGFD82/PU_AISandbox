@@ -336,8 +336,7 @@ def _generate_session_secret() -> None:
 def _print_passphrase_hash() -> None:
     """Prompt for a new passphrase (hidden input), hash it, and write it directly to settings.toml.
 
-    Writing directly here (rather than printing a line to paste in, as this
-    used to work) is safe for the same reason every other ``settings.toml``
+    Writing directly here is safe for the same reason every other ``settings.toml``
     write is: it's driven by a command typed locally, never over a network
     call or as part of syncing files between machines.
     """

@@ -168,9 +168,7 @@ def endpoint_credential(api_name: str) -> str:
     An endpoint's credential may be written in ``settings.toml`` on its own, or
     beside the rest of that endpoint's settings in ``preferences.toml`` or a
     shared file. Both work, and the interface offers the second, so anything
-    asking whether an endpoint has a credential has to look in both — asking
-    only about ``settings.toml`` is how an endpoint that works perfectly came to
-    be shown as having no credential at all.
+    asking whether an endpoint has a credential has to look in both.
 
     ``settings.toml`` is looked at first because it belongs to this installation
     alone and is never shared or layered, so a personal credential there

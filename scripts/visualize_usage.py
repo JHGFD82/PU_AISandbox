@@ -104,8 +104,7 @@ def compute_summary(all_data: dict) -> dict:
         # Guarded on the month list itself, not on all_data. A professor can
         # be present with no months recorded at all (an empty usage file, or
         # one saved without a month), which makes all_data truthy while
-        # leaving nothing to index — previously an IndexError that took the
-        # whole report down rather than just showing a dash.
+        # leaving nothing to index. Show a dash when there are no months.
         "month_span": _format_month_span(get_all_months(all_data)),
     }
 

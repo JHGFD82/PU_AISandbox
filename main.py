@@ -29,14 +29,9 @@ def _use_the_sandboxes_own_python():
     """Re-run this command under the sandbox's own Python, if it isn't already.
 
     ``start.py`` builds an environment in ``.venv`` and installs everything the
-    sandbox needs into it. Nothing outside that environment has those packages,
-    so every command used to have to begin with activating it — and forgetting
-    was answered with a missing-module error naming a package nobody had heard
-    of, rather than "you forgot to activate".
-
-    There is no reason to ask. The environment is in a known place, this file
-    knows where it is, and handing the command over costs nothing. Somebody who
-    has activated it already is running that same Python, so nothing happens.
+    sandbox needs into it. This command uses that environment automatically,
+    so the person running it does not need to activate it first. If it is
+    already running under that Python, nothing happens.
 
     Does nothing, rather than complaining, when there is no such environment:
     that is a copy nobody has run ``start.py`` on yet, and the version check

@@ -8,14 +8,7 @@ it can give. Providers do not
 publish any of this in a form that can be read, and the pricing service the
 sandbox already talks to reports prices and nothing else.
 
-So the answers used to arrive the slow way. A model started out assumed to be
-unable to read images — safe, but wrong for most current models — and the rest
-were learned only when a real request failed and the provider objected, in the
-middle of somebody's work. Anything left over had to be corrected by hand in
-``model_catalog.json``, which is not a reasonable thing to ask of the people
-this sandbox is for.
-
-This module asks instead. Adding a model sends it a handful of deliberately
+Adding a model sends it a handful of deliberately
 tiny requests, each designed so that the provider's answer settles exactly one
 question, and writes what comes back into the catalog. It costs a fraction of a
 cent, takes a few seconds, and happens once in a model's life.
@@ -23,8 +16,7 @@ cent, takes a few seconds, and happens once in a model's life.
 The rule throughout: **only record a negative when the provider positively
 refused that particular thing.** A timeout, a network failure or a rejected API
 key says nothing about what the model can do, and recording "no" from one of
-those would reintroduce the exact fault this replaces — a capable model marked
-incapable, with no sign of why. Where a question cannot be settled, it is left
+those would mark a capable model as incapable without evidence. Where a question cannot be settled, it is left
 unanswered and reported as untested.
 """
 
@@ -424,11 +416,8 @@ def _probe_vision(asker: _Asker, report: CapabilityReport) -> bool:
         report.settled.append("Can read images")
         return True
 
-    # A refusal only answers this question if it is about the picture. This
-    # used to record "text only" for any refusal at all, which meant a model
-    # objecting to something else entirely — the name of the response-length
-    # setting, say — was written down as unable to see. That is how four
-    # perfectly capable models came to be marked text-only in one sweep.
+    # A refusal only answers this question if it is about the picture. An
+    # objection to another setting says nothing about whether a model can see.
     if not any(word in error.lower() for word in _ABOUT_THE_PICTURE):
         report.unsettled.append(
             f"Could not settle whether it can read images; the refusal was about "
@@ -498,9 +487,8 @@ TESTING_STEPS = len(_PROBES) + 1
 
 
 # Long enough for a slow provider to answer sixteen tokens, short enough that
-# one unresponsive model cannot hold up the rest. Without it a sweep of the
-# catalog stalled for seven minutes on a single request and would have waited
-# indefinitely — and in the browser that is a page that never comes back.
+# one unresponsive model cannot hold up the rest of a catalog sweep or leave
+# the browser waiting indefinitely.
 _TESTING_TIMEOUT_SECONDS = 60.0
 
 
@@ -508,8 +496,8 @@ def client_for_testing(api_key: str) -> Any:
     """Build the client the capability tests are sent through.
 
     Here rather than at each call site so the timeout can't be forgotten by one
-    of them — the command line, the browser, and adding a model each need this
-    and each used to build their own.
+    of them — the command line, the browser, and adding a model all use this
+    client.
 
     Args:
         api_key: The professor's API key the test requests are billed to.
@@ -679,8 +667,8 @@ def apply_capability_report(entry: Dict[str, Any], report: CapabilityReport) -> 
     updated = dict(entry)
     # Recorded so that "tested, and it genuinely cannot read images" can be
     # told apart from "nobody ever asked". Those look identical in every other
-    # field, and confusing them is how a capable model came to look broken
-    # with nothing to suggest anything could be done about it.
+    # field, so the test date lets callers distinguish an untested capability
+    # from one the model has been found to lack.
     updated["last_tested"] = datetime.now().isoformat(timespec="seconds")
     for key, value in report.findings.items():
         if key in ("rejects", "prefers") and isinstance(value, dict):

@@ -335,9 +335,8 @@ def get_api_key(netid: str) -> tuple[str, str]:
         return backup_key, prof_config['name']
 
     # Not "add-professor": they are already added, which is exactly why there
-    # is nothing to add. That command refuses a netID it already knows, and
-    # used to send people round a loop — it answered with "remove them first"
-    # and named a removal command that has never existed.
+    # is nothing to add. That command refuses a netID it already knows;
+    # direct the person to edit the existing entry instead.
     raise ValueError(
         f"No API key is set for {prof_config['name']} ({netid}).\n"
         "Their key can be added in either of these places:\n"

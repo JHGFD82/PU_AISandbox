@@ -233,10 +233,7 @@ def _build_usage_sources_subparser(usage_subparsers: argparse._SubParsersAction)
 def _build_settings_subparser(subparsers: argparse._SubParsersAction) -> None:
     """Register the 'settings' command: add/remove people and manage optional settings.toml values.
 
-    Named after the file it edits. It was called 'env' until 2026-07, after
-    the file it edited had already been replaced: there is no .env any more,
-    so the name pointed at nothing and quietly suggested that environment
-    variables were involved somewhere.
+    Named after the file it edits.
 
     Unlike every other built-in command, 'settings' never requires a person's
     netID on the command line — you need it precisely when nobody is
@@ -453,13 +450,9 @@ def _available_commands_hint(plugins: dict[str, ModePlugin]) -> str:
 def _run_info_command(args: argparse.Namespace) -> None:
     """Run a reporting command (``--show-config``, ``usage``, ``settings``) and confirm it ran.
 
-    ``handle_info_commands()`` reports whether it recognised the command,
-    and that answer was previously thrown away at both call sites. It can
-    only say "no" if a command was added to the parser but never wired up
-    to a handler — at which point the old behaviour was to return quietly,
-    so the person who typed the command saw nothing at all happen and no
-    explanation why. Checking the answer turns that into a message naming
-    the command.
+    ``handle_info_commands()`` reports whether it recognised the command.
+    If a command is accepted by the parser but has no handler, raise an error
+    naming it so the person running it gets an explanation.
 
     Args:
         args: The parsed command-line flags for this run.
@@ -532,8 +525,8 @@ def _dispatch(args: argparse.Namespace, plugins: dict[str, ModePlugin]) -> None:
     # Everything past this point treats it as a file and folder name
     # directly, so this is the boundary where "JH43" and "jh43 " become the
     # one spelling that names that person's usage file — rather than each
-    # part of the sandbox making its own guess, which is how one person's
-    # spending previously ended up split across two files.
+    # part of the sandbox making its own guess and splitting one person's
+    # spending across two files.
     if args.professor:
         args.professor = normalize_netid(args.professor)
 
@@ -581,10 +574,7 @@ def _insert_professor_placeholder_if_needed(
 
     The command name is looked for after any leading flags rather than at
     the very front, so that a global flag typed before the command —
-    ``python main.py --verbose webui serve`` — still works. It previously
-    checked only the first word, so any global flag turned a working command
-    into ``error: argument command: invalid choice: 'serve'``, which points
-    at the wrong word entirely.
+    ``python main.py --verbose webui serve`` — works.
 
     Args:
         argv: The raw command-line arguments, not including the program

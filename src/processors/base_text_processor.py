@@ -17,12 +17,8 @@ class BaseTextProcessor:
     the two shared steps that every text-based processor needs before handing
     content to the translation service.
 
-    Not an abstract base class, despite the name: it declares nothing that a
-    subclass is obliged to implement, and both of its methods are usable
-    directly off the class (the tests do exactly that). It was previously
-    marked ``ABC``, which implied "you can't use this on its own" — untrue,
-    since Python only enforces that when there are abstract methods to leave
-    unimplemented.
+    Both methods can be called directly on this class or inherited by a
+    document processor. Subclasses do not have to implement any methods.
     """
     
     @staticmethod

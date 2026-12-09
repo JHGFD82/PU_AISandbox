@@ -303,9 +303,8 @@ class BaseService:
         asked for — is filed under the name ``-m`` takes, which for one of this
         installation's own endpoints puts the endpoint in front
         (``my_mac_studio:qwen3.8:27b-mlx``). Asking the catalog about the first
-        name finds nothing, and finding nothing reads exactly like an answer of
-        "no": that is how a model that can read images came to be refused an
-        image. Every question put to the catalog goes through here.
+        name finds nothing, which could incorrectly rule out a model that can
+        read images. Every question put to the catalog goes through here.
 
         Args:
             model: The model name as ``_get_model()`` returns it — what the
@@ -805,12 +804,6 @@ class BaseService:
         can't reach — are re-raised immediately rather than retried, since
         waiting doesn't make those come right.
 
-        The wait used to double after every attempt, which meant a call that
-        kept failing could sit for the better part of an hour before saying
-        so. Someone watching a command run is better served by a clear
-        failure in under a minute than by a success they've stopped waiting
-        for.
-
         Args:
             body_fn: The function containing the actual API call, called once
                      per attempt with the attempt number (starting at ``0``).
@@ -848,12 +841,8 @@ class BaseService:
 
         for attempt in range(MAX_RETRIES):
             try:
-                # The one place this loop waits. The transient-error handler
-                # below used to sleep as well before continuing, so a
-                # transient failure paid the wait twice per attempt — with
-                # the old doubling delay that was 26 wasted minutes out of a
-                # 77-minute total. Letting the top of the loop own the wait
-                # means every path through it waits exactly once.
+                # Wait here so every retry pauses exactly once, whichever
+                # error caused it.
                 if attempt > 0:
                     logging.info(
                         f"Retrying {operation} "

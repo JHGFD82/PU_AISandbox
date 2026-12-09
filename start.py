@@ -419,12 +419,8 @@ def has_the_web_interface(sandbox):
 def finish_without_the_web_interface(sandbox):
     """Set the sandbox up in this window, for a copy that has no web interface.
 
-    Everything except the browser still works, so this does the part that is
-    still possible rather than failing. Without it the script announced a
-    browser window, opened one at an address nothing was listening on, and
-    then printed the argument parser's complaint about a command that no
-    longer exists — with the wrong word quoted, because "webui" had been read
-    as somebody's name.
+    Sets up the files and people needed by the command-line tools, which work
+    without the web interface installed.
 
     Args:
         sandbox: The path to main.py.

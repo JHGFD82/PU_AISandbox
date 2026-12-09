@@ -71,14 +71,8 @@ CORRECTIONS_FILENAME = "usage_corrections"
 
 # Every path below uses the netID exactly as given, with no rewriting.
 #
-# That is the point of using a netID rather than a person's name. This
-# module used to lower-case the name for the local file and run it through
-# a make-it-safe-for-filenames step for shared folders — two different
-# rewrites of the same name, which meant "Jeff Heller" became "jeff heller"
-# in one place and "jeff_heller" in the other, and one person's spending was
-# recorded as two people's. A netID is letters and digits only (checked once,
-# in normalize_netid), so there is nothing left to rewrite and nothing left
-# for the two to disagree about.
+# A netID is letters and digits only (checked in normalize_netid), so local
+# files and shared folders can use the same identifier without rewriting it.
 
 
 def get_usage_data_path(netid: str) -> Path:
@@ -93,12 +87,8 @@ def get_usage_data_path(netid: str) -> Path:
 def get_archive_dir(netid: str) -> Path:
     """Return the archive directory for one person, without creating it.
 
-    This used to create the directory as a side effect of being asked for
-    it, which meant merely *listing* the configuration — ``--show-config``,
-    or a test naming a fictional person — left a real folder behind. That is
-    where the stray ``data/archives/testprof`` and ``data/archives/warntest``
-    folders came from, and why the usage-visualising script carried a
-    hard-coded list of names to ignore.
+    Asking for the path does not create a folder, so listing the configuration
+    leaves the filesystem unchanged.
 
     Callers that are about to write create the directory themselves, right
     where the write happens.
@@ -338,10 +328,6 @@ def _accumulate_stats_dict(stats: dict[str, Any], prompt_tokens: int, completion
 
     The single place running totals are advanced, used for the month, day,
     and per-model summaries alike, in both local and shared-write mode.
-    ``TokenTracker`` used to carry a near-identical copy of this as a
-    method; the two differed only in how they coped with a dictionary that
-    had no ``call_count`` yet, which is precisely the sort of small
-    divergence that turns into two different answers to the same question.
 
     Args:
         stats: The running totals to add to, as stored in a usage file.
@@ -730,14 +716,9 @@ class TokenTracker:
         stored_month = data.get("month", "")
         current_month = self._get_current_month()
         if not stored_month:
-            # A usage file with no month recorded at all. Comparing "" against
-            # a real month says "older than this month" and used to send this
-            # straight into rollover, where it was archived under the empty
-            # name — producing a file literally called ".json" and quietly
-            # emptying the professor's current totals. There's no way to tell
-            # which month such a file belongs to, so treat it as the current
-            # one and stamp it, which keeps the numbers and makes the file
-            # well-formed from here on.
+            # With no recorded month, there is no way to tell which month
+            # these totals belong to. Keep them as the current month rather
+            # than archiving them under an empty filename.
             logging.warning(
                 "Usage file for %s has no month recorded; treating it as the current "
                 "month (%s) and leaving its totals untouched.",
@@ -769,7 +750,7 @@ class TokenTracker:
         the complete old version or the complete new one.
 
         This also means an interrupted run — a crash, a closed laptop, a
-        power cut — can no longer leave the month's accounting truncated:
+        power cut — cannot leave the month's accounting truncated:
         the original file is untouched until the replacement is complete.
 
         Every file the sandbox keeps is saved this way; see
@@ -1122,7 +1103,7 @@ class TokenTracker:
         Without this, each running program keeps its own copy of the totals
         from the moment it started and writes that copy back after every API
         call. Two programs recording usage for the same professor at the same
-        time — which is now ordinary, since the web interface runs for hours
+        time — the web interface can run for hours
         while the professor may also use the command line — would each be
         working from their own increasingly out-of-date copy, and whichever
         saved last would silently erase the other's spending.
@@ -1484,13 +1465,8 @@ class TokenTracker:
     def get_monthly_budget_status(self, month: str | None = None) -> dict[str, Any]:
         """Answer "how much of this professor's monthly budget is left?".
 
-        This is the one place that question is answered. It is public
-        because the web interface's sidebar needs the same answer the
-        terminal report prints, and previously computed its own — which had
-        already drifted: it read the budget from the global setting rather
-        than from this professor's tracker, and never worked out the two
-        warning flags at all, so the browser couldn't show that someone was
-        over budget.
+        Shared by the web interface's sidebar and the terminal report so both
+        use this professor's budget and the same warning thresholds.
 
         Args:
             month: A month to report on in ``YYYY-MM`` form (e.g.

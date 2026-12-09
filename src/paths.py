@@ -140,9 +140,8 @@ def settings_path() -> Path:
 def model_catalog_path() -> Path:
     """Return the model catalog file (pricing and per-model capabilities).
 
-    An installation that hasn't been set up yet still keeps this under
-    ``src/``, where it used to live, so it is found rather than reported
-    missing.
+    If this copy has not been set up, look under ``src/`` for an existing
+    catalog.
     """
     if not is_installed():
         return PACKAGE_ROOT / "src" / MODEL_CATALOG_FILENAME

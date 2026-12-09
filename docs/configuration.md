@@ -220,9 +220,9 @@ established is offered in the picker and then refused when you use it.
 Anything that can't be settled is left alone rather than guessed at, and said
 so. A model that couldn't be reached at all changes nothing.
 
-**Testing a model again** — providers change, and a catalog built before any
-of this existed holds models that were only ever assumed to be text-only. In
-the web interface, press **Test** beside the model. From the command line:
+**Testing a model again** — providers change, and a catalog entry may have
+incomplete capability information. In the web interface, press **Test** beside
+the model. From the command line:
 
 ```bash
 python main.py settings test-model gpt-5.1        # one model
@@ -446,7 +446,7 @@ Somebody with a shared folder set to record work into keeps their conversations 
 
 The point is that a whole piece of work sits in one place you can open, keep, back up, or cite. Each conversation's **⋮** menu has **Open this conversation's folder**, which opens it in Finder or Explorer. (That only appears when the browser is on the same computer as the sandbox — a folder can only be opened on the machine it is on.)
 
-Conversations saved before this existed are moved into folders automatically, once, the first time the web interface reads them. Nothing is copied and nothing is left behind.
+A conversation saved as a loose file is moved into its own folder automatically the first time the web interface reads it. Nothing is copied and nothing is left behind.
 
 ### Keeping the documents you supply
 
@@ -692,13 +692,9 @@ it, and nothing pretends otherwise.
 
 ### Several computers in the same conversation
 
-Each conversation is a folder of its own with a name no other conversation will
-take, so two computers working on different conversations never meet. The same
-conversation on two computers at once used to be a different matter: a
-conversation is written out whole every time a message is added, so whoever
-saved second replaced what the other had just written.
-
-Both cases are now put back together rather than one replacing the other:
+Each conversation has a folder of its own, so two computers working on
+different conversations keep their work separately. When the same conversation
+is edited on two computers, the messages are combined:
 
 - **Both online.** What is on disk is read again immediately before writing, so
   a message that arrived in between is kept.

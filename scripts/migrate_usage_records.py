@@ -3,16 +3,10 @@
 
 Why this exists
 ----------------
-The external/remote usage-data sources feature tags every usage record with a
-``source`` field — which installation/machine made that API call — so a
-shared-write report can tell "your activity on this account" apart from
-"theirs." Every usage record written from now on always has this field.
-Records written before this feature existed don't.
-
-Rather than teaching every reader in this project ("does this record have
-a source field or not?") to tolerate both shapes forever, this script
-converts what already exists, once. After it's been run, nothing in
-``src/`` needs to handle the old shape — there isn't one anymore.
+The ``source`` field identifies which installation made an API call, so a
+shared-write report can distinguish activity from different computers. This
+script adds that field to records missing it, so readers can use a consistent
+format.
 
 This script is standalone on purpose — it is *not* a permanent CLI
 subcommand. Run it once, and it's done; there's nothing to maintain

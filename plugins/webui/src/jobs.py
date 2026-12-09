@@ -576,22 +576,10 @@ def _release_conversation(
 ) -> None:
     """Give the composer back, if the job that was holding it has stopped without doing so.
 
-    Does nothing in the ordinary case, where the work has already let go as
-    part of recording its result. It is there for the cases that had no answer
-    at all:
-
-    * the conversation could not be read or written while recording a failure —
-      the one path with no guard of its own, so the error escaped the thread and
-      took the whole job down with the conversation still held;
-    * both attempts to record a *successful* result failed, which the code doing
-      it could only note in the log before giving up;
-    * anything at all went wrong before the plugin was even reached, such as the
-      job's output folder failing to be made.
-
-    Until now each of those left the composer held with nothing running behind
-    it, and nothing said why. Only restarting the server cleared it (see
-    ``sweep_stale_jobs()``), which then explained it as an interrupted job — a
-    restart that never happened.
+    Does nothing when the job has released the conversation while recording
+    its result. Releases it if recording the result fails or the thread exits
+    without reporting an outcome, so the composer is not left locked with
+    nothing running behind it.
 
     Args:
         job: The job that has stopped.

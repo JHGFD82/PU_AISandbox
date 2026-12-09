@@ -48,15 +48,9 @@ _FLAGS_MEANING_REJECTED: dict = {
 #   b) any writer (including test helpers that bypass save_model_catalog) that
 #      modifies the file on disk invalidates the cache.
 #
-# The stamp is (modification time in nanoseconds, size in bytes), not the plain
-# whole-second-ish mtime this used to use. Two writes to the same file in quick
-# succession can land in the same mtime tick — some filesystems only record the
-# time to the nearest second, and even high-resolution ones can report the same
-# float for two writes microseconds apart. When that happened, the file had
-# changed but the stamp hadn't, so this kept serving the previous contents:
-# a professor who hand-edited model_catalog.json while the web interface was
-# running would be told their newly added model doesn't exist. Nanosecond
-# precision plus the file size makes an unnoticed change far less likely.
+# The stamp combines modification time in nanoseconds with file size. Two
+# quick writes can share a timestamp, especially on filesystems with coarse
+# time resolution. Including the size makes an unnoticed change less likely.
 _catalog_cache: Optional[Dict[str, Any]] = None
 _catalog_cache_path: Optional[Path] = None
 _catalog_cache_stamp: Optional[tuple[int, int]] = None
@@ -360,9 +354,8 @@ def models_in_reading_order() -> List[str]:
     ``Llama-3.3-70B-Instruct`` among twenty-seven lower-case names — sits alone
     at the top of the list, above everything, for no reason a reader could see.
 
-    Use this wherever a list of models is shown to somebody. Sorting at each
-    place it is displayed is how the two lists in this sandbox came to be
-    ordered the same wrong way.
+    Use this wherever a list of models is shown to somebody so all lists
+    follow the same ordering.
 
     Returns:
         The model names, ordered for reading. Anywhere the order does not
@@ -760,9 +753,8 @@ def clear_rejected_fields(model_name: str) -> dict[str, str]:
     A refusal is remembered for good, on purpose: nothing expires on a
     schedule, because that would bring the original failure back on a schedule
     too. But providers do change — a field refused last spring may be accepted
-    now — and until this existed the only way to find out was to open
-    ``model_catalog.json`` and delete part of it by hand, which is not a
-    reasonable thing to ask of anybody.
+    now. Clearing the recorded refusal lets the next request test that field
+    again without anyone editing ``model_catalog.json`` by hand.
 
     Forgetting costs one failed request at most: the next call includes the
     field again, and if the provider still objects it is recorded again
@@ -859,8 +851,8 @@ def within_output_limit(model: str, max_tokens: int) -> int:
     """Lower a response-length cap to what the model can actually give.
 
     A request for more than a model's limit is refused outright, so asking
-    for 200,000 tokens from a model that writes at most 16,384 used to mean
-    no answer at all. Lowering it gets the longest answer there is instead.
+    for 200,000 tokens from a model that writes at most 16,384 would fail.
+    Lowering it gets the longest answer there is instead.
 
     Args:
         model: The model name as the catalog holds it.
