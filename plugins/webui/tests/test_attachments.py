@@ -187,15 +187,12 @@ class TestPictures:
 
     def test_a_format_services_refuse_is_converted(self, tmp_path):
         """A scanner's TIFF is common, and would be turned down as it is."""
-        import subprocess
-
-        png = tmp_path / "page.png"
-        png.write_bytes(_picture(60, 40))
+        # Made with Pillow rather than macOS's own tools, so the test runs on
+        # the Linux machines CI uses too. Pillow comes with reportlab; PyMuPDF,
+        # which made the other pictures here, can read a TIFF but not write one.
+        image = pytest.importorskip("PIL.Image")
         tiff = tmp_path / "page.tiff"
-        made = subprocess.run(["sips", "-s", "format", "tiff", str(png), "--out", str(tiff)],
-                              capture_output=True)
-        if made.returncode != 0 or not tiff.exists():
-            pytest.skip("no way to make a TIFF on this computer")
+        image.new("RGB", (60, 40), (180, 180, 180)).save(tiff, format="TIFF")
         picture = attachments.prepare_image(tiff.read_bytes(), "page.tiff")
         assert picture.extension == ".png"
         assert picture.data.startswith(b"\x89PNG")
