@@ -52,7 +52,6 @@ def service(monkeypatch):
     monkeypatch.setattr("src.services.base_service.get_model_max_completion_tokens", lambda m, d: d)
     monkeypatch.setattr(svc_mod, "model_supports_vision", lambda m: True)
     monkeypatch.setattr(svc_mod, "get_model_system_role", lambda m: "system")
-    monkeypatch.setattr(svc_mod, "get_model_max_completion_tokens", lambda m, d: d)
     svc = ImageProcessorService("fake-key")
     monkeypatch.setattr(svc.image_processor, "is_blank_image", lambda path: False)
     monkeypatch.setattr(svc.image_processor, "local_image_to_data_url", lambda path: DATA_URL)

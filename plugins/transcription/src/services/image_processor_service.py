@@ -5,7 +5,6 @@ from typing import Optional, Any
 
 from ..models import (
     model_supports_vision, cannot_read_images_message, get_model_system_role,
-    get_model_max_completion_tokens,
 )
 from .base_service import BaseService
 from ..console import print_pass_result
@@ -180,9 +179,8 @@ class ImageProcessorService(BaseService):
 
         system_role = get_model_system_role(catalog_model)
         # A length asked for with -M wins, as it does for every other service;
-        # otherwise the longest reply the catalog says this model can give.
-        max_tokens = (self.custom_max_tokens if self.custom_max_tokens is not None
-                      else get_model_max_completion_tokens(catalog_model, OCR_MAX_TOKENS))
+        # otherwise this plugin's own setting, which may be "max".
+        max_tokens = self._max_tokens_for(catalog_model, OCR_MAX_TOKENS)
 
         def body(attempt: int) -> Any:
             logging.debug("Making OCR API call")

@@ -23,6 +23,7 @@ from .catalog import (
     get_model_max_completion_tokens,
     get_model_max_output_tokens,
     within_output_limit,
+    response_cap,
     get_model_pricing,
     get_model_system_role,
     get_monthly_limit,
@@ -86,6 +87,7 @@ __all__ = [
     "get_model_max_completion_tokens",
     "get_model_max_output_tokens",
     "within_output_limit",
+    "response_cap",
     # catalog (continued)
     "is_model_access_error",
     "record_rejected_field",

@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from src.errors import CLIError
+from src.max_tokens import MaxTokens, ModelMaximum, read_max_tokens
 
 # Called with (completed_count, total_count) after each unit of work (a
 # page, an image) finishes, in completion order. Every method that accepts
@@ -150,7 +151,7 @@ class UiAction:
                        this field replaces). Defaults to ``'Processing'``
                        for a plugin that doesn't bother to set one.
         sampling: What this action's own settings say for ``temperature``,
-                  ``top_p`` and ``max_tokens`` — the values it will actually
+                  ``top_p`` and ``max_tokens`` (which may be "max") — the values it will actually
                   use when the person leaves those boxes empty, after the
                   plugin's own settings file, the group's shared file and this
                   person's preferences have all been applied. Shown in the
@@ -167,6 +168,18 @@ class UiAction:
     fields: list[UiField] = field(default_factory=list)
     progress_verb: str = "Processing"
     sampling: dict = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Show a response length of "max" as the word, the way it was written.
+
+        A plugin passes its setting straight through, and "max" is held as a
+        ``ModelMaximum`` rather than text (see ``src/max_tokens.py``); left
+        alone, the form would show its insides instead of "max".
+        """
+        self.sampling = {
+            key: str(value) if isinstance(value, ModelMaximum) else value
+            for key, value in self.sampling.items()
+        }
 
 
 @dataclass
@@ -435,6 +448,31 @@ def field_int(fields: dict, name: str, label: str) -> Optional[int]:
         return int(raw)
     except ValueError:
         raise CLIError(f"Invalid {label} '{raw}' — must be a whole number.") from None
+
+
+def field_max_tokens(fields: dict, name: str = "max_tokens") -> Optional[MaxTokens]:
+    """Return the response length typed into a job's form: a number, "max", or ``None`` if blank.
+
+    The web form's counterpart to ``-M``. Commas, spaces and underscores in a
+    number are ignored, so "16,000" means sixteen thousand rather than being
+    refused.
+
+    Args:
+        fields: The submitted form values, keyed by ``UiField.name``.
+        name: The field to read. Every job form calls it ``'max_tokens'``.
+
+    Raises:
+        CLIError: If it is neither a whole number above zero nor "max".
+    """
+    raw = _field_raw(fields, name)
+    if not raw:
+        return None
+    for separator in (",", " ", "_"):
+        raw = raw.replace(separator, "")
+    try:
+        return read_max_tokens(raw)
+    except ValueError as error:
+        raise CLIError(f"Invalid max tokens: {error}") from None
 
 
 def field_float(fields: dict, name: str, label: str) -> Optional[float]:

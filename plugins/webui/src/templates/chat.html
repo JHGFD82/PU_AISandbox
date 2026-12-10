@@ -1094,11 +1094,12 @@
               <input type="text" id="sampling-top-p" placeholder="">
             </div>
             <div class="job-field">
-              <label for="sampling-max-tokens">Max response tokens</label>
-              <input type="text" id="sampling-max-tokens" placeholder="" inputmode="numeric">
+              <label for="sampling-max-tokens">Max response tokens (a number, or max)</label>
+              <input type="text" id="sampling-max-tokens" placeholder="" autocapitalize="off">
               <div class="field-note field-error" id="sampling-max-tokens-error" role="alert" hidden>
-                Enter a whole number, such as 8000 or 8,000. Leave it blank to
-                use the number shown in grey.
+                Enter a whole number, such as 8000 or 8,000, or max for the
+                longest answer the model can give. Leave it blank to use the
+                number shown in grey.
               </div>
             </div>
             <div class="job-field" id="system-prompt-field">
@@ -2152,9 +2153,10 @@ function toggleSamplingPopover() {
   if (popover.hidden) openSamplingPopover(); else closeSamplingPopover();
 }
 
-// The number of tokens typed into the response-length box, read the way a
-// person writes it. Returns null for a blank box, and undefined for something
-// that isn't a whole number above zero.
+// The response length typed into the box, read the way a person writes it:
+// a number of tokens, or "max" (in any capitals) for the longest answer the
+// model can give, which is sent as the word and worked out per model by the
+// sandbox. Returns null for a blank box, and undefined for anything else.
 //
 // Commas, spaces and underscores are ignored, so "16,000" means sixteen
 // thousand and not 16. A number misread that way would cut every answer off
@@ -2162,6 +2164,7 @@ function toggleSamplingPopover() {
 function parseTokenCount(text) {
   const digits = text.replace(/[,\s_]/g, "");
   if (digits === "") return null;
+  if (digits.toLowerCase() === "max") return "max";
   if (!/^\d+$/.test(digits) || Number(digits) < 1) return undefined;
   return Number(digits);
 }
@@ -2638,7 +2641,7 @@ function samplingFieldsFor(modelName, action) {
     });
   }
   fields.push({
-    name: "max_tokens", label: samplingLabel("Max response tokens", "max_tokens"),
+    name: "max_tokens", label: samplingLabel("Max response tokens", "max_tokens", "a number, or max"),
     kind: "text", required: false, group: "Sampling",
   });
   return fields;

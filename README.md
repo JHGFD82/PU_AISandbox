@@ -385,7 +385,7 @@ For any setting you wish to change:
 |---------|-----|---------|--------|
 | `[prompt]` | `temperature` | `0.7` | Sampling temperature for prompt command |
 | `[prompt]` | `top_p` | `1.0` | Nucleus sampling top-p for prompt command |
-| `[prompt]` | `max_tokens` | `4000` | Max response tokens for prompt command |
+| `[prompt]` | `max_tokens` | `4000` | Max response tokens for prompt command, or `"max"` for [the longest the model can give](docs/configuration.md#asking-for-the-longest-answer-a-model-can-give) |
 | `[prompt]` | `default_system_prompt` | `"You are a helpful assistant."` | System prompt used when `-s` is not passed |
 | `[retry]` | `page_delay_seconds` | `3.0` | Pause between pages in sequential mode |
 | `[retry]` | `max_retries` | `10` | Max retry attempts on transient errors |

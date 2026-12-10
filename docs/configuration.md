@@ -313,8 +313,39 @@ warning_threshold_pct = 80
 |-----|---------|--------|
 | `temperature` | `0.7` | How varied the wording is, for the `prompt` command |
 | `top_p` | `1.0` | Another way of controlling variety, for the `prompt` command |
-| `max_tokens` | `4000` | Longest response the `prompt` command will accept |
+| `max_tokens` | `4000` | Longest response the `prompt` command will accept — a number, or `"max"` (see below) |
 | `default_system_prompt` | `"You are a helpful assistant."` | Used when `-s` isn't passed |
+
+### Asking for the longest answer a model can give
+
+Every model has its own limit on how long an answer it can write — 16,384
+tokens for one, 128,000 for another — so one number in `max_tokens` is too
+short for some models and more than others allow. To ask each model for as
+much as it can give, write `"max"` instead of a number, in any section that
+has a `max_tokens` setting:
+
+```toml
+# preferences.toml
+[prompt]
+max_tokens = "max"
+
+[translation]
+max_tokens = "max"
+```
+
+The quotation marks are needed. On the command line, `-M max` does the same
+for a single run; in the web interface, type `max` into the **Max response
+tokens** box of a conversation's options or of a job's form.
+
+A model's limit is learned when it is tested (see [Adding models](#adding-models)),
+and not every provider says what it is. For a model whose limit isn't known,
+`"max"` asks for the number that section would otherwise use — 4,000 for
+`[translation]`, 8,000 for `[image_translation]`, and so on — and a warning
+names the model. Running `python main.py settings test-model <model>` may find
+the limit out.
+
+A longer allowance doesn't cost anything by itself: you pay for the words the
+model actually writes, not for the room it was given.
 
 ### `[retry]`
 

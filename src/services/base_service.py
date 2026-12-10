@@ -21,8 +21,10 @@ from ..errors import CLIError
 from ..models import (
     endpoint_model_name, model_max_tokens_field, model_rejected_fields,
     record_rejected_field, resolve_model, maybe_sync_model_pricing,
-    get_model_max_completion_tokens, within_output_limit,
+    get_model_max_completion_tokens, get_model_max_output_tokens, response_cap,
+    within_output_limit,
 )
+from ..max_tokens import MaxTokens, ModelMaximum, number_behind
 from ..tracking.token_tracker import TokenTracker, TokenUsage
 from .api_config import endpoint_client
 from .api_errors import (
@@ -136,7 +138,7 @@ class BaseService:
         model: Optional[str] = None,
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
-        max_tokens: Optional[int] = None,
+        max_tokens: Optional[MaxTokens] = None,
     ) -> None:
         """Connect to the AI gateway and prepare token tracking for a professor.
 
@@ -172,7 +174,8 @@ class BaseService:
                    (``0.0`` to ``1.0``). ``None`` means use the service
                    default.
             max_tokens: Cap on how long the model's response can be, measured
-                        in tokens (roughly one token per word). ``None`` means
+                        in tokens (roughly one token per word), or "max" for
+                        the longest answer the model can give. ``None`` means
                         use the cap recorded for that model in the
                         catalog, or the service's own if it has none.
         """
@@ -199,7 +202,7 @@ class BaseService:
         model: str,
         default_temperature: float,
         default_top_p: float,
-        default_max_tokens: int,
+        default_max_tokens: MaxTokens,
     ) -> tuple[float, float, int]:
         """Return the temperature, top-p, and max-tokens values to use for an API call.
 
@@ -213,7 +216,7 @@ class BaseService:
                                  no override was set (e.g. ``0.3``).
             default_top_p: The service's default top-p value (e.g. ``0.95``).
             default_max_tokens: The service's default response-length cap in
-                                tokens (e.g. ``4096``).
+                                tokens (e.g. ``4096``), or "max".
 
         Returns:
             A three-item tuple of ``(temperature, top_p, max_tokens)`` with
@@ -221,10 +224,56 @@ class BaseService:
         """
         temperature = self.custom_temperature if self.custom_temperature is not None else default_temperature
         top_p = self.custom_top_p if self.custom_top_p is not None else default_top_p
-        max_tokens = self.custom_max_tokens if self.custom_max_tokens is not None else get_model_max_completion_tokens(self._catalog_model_name(model), default_max_tokens)
+        max_tokens = self._max_tokens_for(self._catalog_model_name(model), default_max_tokens)
         if self.custom_temperature is not None or self.custom_top_p is not None:
             logging.debug(f"Sampling params: temperature={temperature}, top_p={top_p}")
         return temperature, top_p, max_tokens
+
+    def _max_tokens_for(self, catalog_model: str, default: MaxTokens) -> int:
+        """Return how long an answer to ask this model for, in tokens.
+
+        A length asked for with ``-M`` (or in a job's form) wins; otherwise the
+        service's own setting applies, raised to the catalog's figure for a
+        model that needs more room (see ``get_model_max_completion_tokens()``).
+        Either can be "max", meaning the longest answer the model can give.
+
+        Args:
+            catalog_model: The model, under the name the catalog holds it by —
+                           see ``_catalog_model_name()``.
+            default: The service's own response-length setting, e.g.
+                     ``TRANSLATION_MAX_TOKENS``: a number, or "max".
+
+        Returns:
+            The number of tokens to ask for.
+        """
+        wanted = self.custom_max_tokens if self.custom_max_tokens is not None else default
+        if isinstance(wanted, ModelMaximum):
+            if get_model_max_output_tokens(catalog_model) is None:
+                self._say_limit_is_unknown(catalog_model)
+            return response_cap(catalog_model, wanted, fallback=number_behind(default))
+        if self.custom_max_tokens is not None:
+            return wanted
+        return get_model_max_completion_tokens(catalog_model, wanted)
+
+    def _say_limit_is_unknown(self, model: str) -> None:
+        """Tell the person "max" can't be honoured exactly, because nobody knows this model's limit.
+
+        Said once per model for each service, for the same reason as
+        ``_say_cap_was_lowered()``.
+
+        Args:
+            model: The model, as the catalog names it.
+        """
+        already_said = self.__dict__.setdefault("_unknown_limits", set())
+        if model in already_said:
+            return
+        already_said.add(model)
+        logging.warning(
+            "The response length is set to \"max\", but how long an answer %s "
+            "can give hasn't been found out, so the usual length for this job "
+            "is asked for instead. Running `python main.py settings test-model "
+            "%s` may find it out; not every provider says.", model, model,
+        )
 
     def use_endpoint(self, api_config: "APIConfig") -> None:
         """Point this service at an AI service other than the Princeton sandbox.

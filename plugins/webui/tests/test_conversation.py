@@ -51,6 +51,23 @@ class TestConversationRoundTrip:
         assert restored.top_p == 0.9
         assert restored.max_tokens == 2048
 
+    def test_max_is_kept_as_the_word(self):
+        from src.max_tokens import ModelMaximum
+        conv = Conversation(
+            id="c_1", title="Test", created_at="t", updated_at="t", model="gpt-4o",
+            max_tokens="max",
+        )
+        restored = Conversation.from_dict(json.loads(json.dumps(conv.to_dict())))
+        assert restored.max_tokens == "max"
+        assert restored.max_tokens_setting() == ModelMaximum()
+
+    def test_a_hand_edited_value_is_read_as_nothing_chosen(self):
+        conv = Conversation(
+            id="c_1", title="Test", created_at="t", updated_at="t", model="gpt-4o",
+            max_tokens="lots",
+        )
+        assert conv.max_tokens_setting() is None
+
     def test_sampling_overrides_default_none_for_old_records(self):
         # A conversation file saved before these fields existed has none of
         # these keys at all — from_dict must not raise on their absence.

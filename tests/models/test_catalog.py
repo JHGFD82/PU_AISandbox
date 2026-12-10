@@ -33,8 +33,10 @@ from src.models import (
     record_sampling_params_rejected,
     remove_model_from_catalog,
     save_model_catalog,
+    response_cap,
     within_output_limit,
 )
+from src.max_tokens import ModelMaximum
 
 
 # ---------------------------------------------------------------------------
@@ -431,6 +433,40 @@ class TestTheLongestAnswerAModelCanGive:
 
     def test_an_unknown_limit_lowers_nothing(self, catalog):
         assert within_output_limit("untested", 200_000) == 200_000
+
+
+class TestWhatAResponseLengthSettingMeansForAModel:
+    """response_cap() turns a setting — a number, or "max" — into what is asked for."""
+
+    @pytest.fixture()
+    def catalog(self, monkeypatch):
+        monkeypatch.setattr(catalog_module, "load_model_catalog", lambda: {"models": {
+            "gpt-4o": {"max_output_tokens": 16384},
+            "reasoner": {"max_completion_tokens": 16000},
+            "untested": {"input": 1.0},
+        }})
+
+    def test_max_is_the_models_limit(self, catalog):
+        assert response_cap("gpt-4o", ModelMaximum(4000)) == 16384
+
+    def test_max_falls_back_to_its_number_when_the_limit_is_unknown(self, catalog):
+        assert response_cap("untested", ModelMaximum(8000)) == 8000
+
+    def test_that_number_still_gets_a_models_larger_allowance(self, catalog):
+        assert response_cap("reasoner", ModelMaximum(4000)) == 16000
+
+    def test_max_without_a_number_uses_the_one_given(self, catalog):
+        assert response_cap("untested", ModelMaximum(), fallback=2000) == 2000
+
+    def test_max_with_no_number_anywhere_is_a_mistake(self, catalog):
+        with pytest.raises(ValueError):
+            response_cap("untested", ModelMaximum())
+
+    def test_a_number_is_kept(self, catalog):
+        assert response_cap("gpt-4o", 4000) == 4000
+
+    def test_a_number_gets_a_models_larger_allowance(self, catalog):
+        assert response_cap("reasoner", 4000) == 16000
 
 
 # ---------------------------------------------------------------------------

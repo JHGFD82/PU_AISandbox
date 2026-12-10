@@ -214,6 +214,7 @@ from src.processors.txt_processor import TxtProcessor             # noqa: E402
 from src.runtime.ui_action import (  # noqa: E402
     PageTextCallback, ProgressCallback, UiAction, UiField, UiJobResult, UiPromptPreview,
     apply_extension_ui_hooks, apply_notes, field_float, field_int, field_is_on,
+    field_max_tokens,
     field_text, notes_target_field,
 )
 from src.services.constants import DEFAULT_PARALLEL_WORKERS       # noqa: E402
@@ -952,7 +953,7 @@ class TranslationPlugin:
             raise CLIError("Number of parallel workers must be at least 1.")
         temperature = field_float(fields, "temperature", "temperature")
         top_p = field_float(fields, "top_p", "top-p")
-        max_tokens = field_int(fields, "max_tokens", "max tokens")
+        max_tokens = field_max_tokens(fields)
 
         sandbox = SandboxProcessor(
             professor, model=model, temperature=temperature, top_p=top_p, max_tokens=max_tokens,

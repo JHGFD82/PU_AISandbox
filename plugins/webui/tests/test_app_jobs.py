@@ -654,10 +654,14 @@ class TestAJobFormNamesItsOwnNumbers:
         assert "blank = ${declared[key]}" in page
 
     def test_a_label_reads_properly_whether_or_not_it_has_a_range(self):
-        """Max response tokens has no range, and read "(, blank = 4000)"."""
+        """A label without a range once read "(, blank = 4000)"."""
         page = self._page()
         assert "parts.join(\", \")" in page
-        assert 'samplingLabel("Max response tokens", "max_tokens")' in page
+        assert "if (range) parts.push(range);" in page
+
+    def test_the_response_length_label_says_max_can_be_typed(self):
+        page = self._page()
+        assert 'samplingLabel("Max response tokens", "max_tokens", "a number, or max")' in page
 
     def test_an_action_that_reports_nothing_gets_no_invented_figure(self):
         """A plugin that declares no settings gets a plain label, not a guess."""

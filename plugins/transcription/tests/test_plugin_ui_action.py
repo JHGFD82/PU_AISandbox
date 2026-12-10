@@ -345,6 +345,25 @@ class TestRunUiAction:
             "fake", model="gpt-4o", temperature=0.2, top_p=0.8, max_tokens=1024,
         )
 
+    def test_max_typed_in_the_form_reaches_the_job(self, monkeypatch, plugin_module, tmp_path):
+        from src.max_tokens import ModelMaximum
+        fake_sandbox = MagicMock()
+        fake_sandbox.image_processor_service = MagicMock()
+        fake_sandbox.process_image.side_effect = self._write_output_file
+        sandbox_cls = MagicMock(return_value=fake_sandbox)
+        monkeypatch.setattr("src.runtime.sandbox_processor.SandboxProcessor", sandbox_cls)
+        src_file = tmp_path / "scan.jpg"
+        src_file.write_bytes(b"fake")
+
+        plugin_module.plugin.run_ui_action(
+            fields={
+                "target_language": "en", "file_path": str(src_file), "file_name": "scan.jpg",
+                "max_tokens": "max",
+            },
+            professor="fake", model="gpt-4o", on_progress=None, output_dir=str(tmp_path / "out"),
+        )
+        assert sandbox_cls.call_args.kwargs["max_tokens"] == ModelMaximum()
+
     def test_invalid_max_tokens_raises_cli_error(self, monkeypatch, plugin_module, tmp_path):
         self._patch_sandbox(monkeypatch, process_image_side_effect=self._write_output_file)
         src_file = tmp_path / "scan.jpg"

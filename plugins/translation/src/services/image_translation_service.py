@@ -16,7 +16,6 @@ from typing import Any, Optional
 
 from ..models import (
     get_model_system_role, model_supports_vision, cannot_read_images_message,
-    get_model_max_completion_tokens,
 )
 from .base_service import BaseService
 from ..processors.image_processor import ImageProcessor
@@ -74,8 +73,8 @@ class ImageTranslationService(BaseService):
 
         Tokens are the small chunks of text (roughly a word or word-piece)
         that AI models process and bill by. Uses the user's explicit
-        override if one was given, otherwise the model catalog's configured
-        limit for this specific model.
+        override if one was given, otherwise this plugin's own setting —
+        either can be "max", the longest answer the model can give.
 
         Args:
             model: The model whose token limit is being looked up, under the
@@ -86,9 +85,7 @@ class ImageTranslationService(BaseService):
             The maximum number of tokens the model may generate in its
             response.
         """
-        if self.custom_max_tokens is not None:
-            return self.custom_max_tokens
-        return get_model_max_completion_tokens(model, IMAGE_TRANSLATION_MAX_TOKENS)
+        return self._max_tokens_for(model, IMAGE_TRANSLATION_MAX_TOKENS)
 
     def build_prompts(self, source_language: str, target_language: str, vertical: bool = False, spread: bool = False) -> tuple[str, str]:
         """Build the prompts that would be sent to the model, without actually calling it.

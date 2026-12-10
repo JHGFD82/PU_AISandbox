@@ -16,4 +16,4 @@ default_ocr_passes = 1     # Default -P/--passes value; >1 enables multi-pass OC
 models = ["gpt-4o", "gpt-4o-mini"]
 temperature = 0.1          # Low temperature for precise, analytical error detection
 top_p = 0.5                # Focused nucleus sampling
-max_tokens = 4000          # JSON output; increase for very long transcriptions
+max_tokens = 4000          # JSON output; increase for very long transcriptions, or "max"

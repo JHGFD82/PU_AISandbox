@@ -221,7 +221,7 @@ python main.py jh43 prompt [options]
 | `-m <model>` | Model to use — see [Specifying models](#specifying-models) |
 | `-t <float>` | How varied the wording is, 0.0–2.0 |
 | `-T <float>` | Another way of controlling variety, 0.0–1.0 |
-| `-M <int>` | Longest response to accept |
+| `-M <int>` or `-M max` | Longest response to accept |
 | `--dry-run` | Show the prompts without calling the API |
 
 ```bash
@@ -311,7 +311,7 @@ Anything else falls back to `.txt`.
 | `-m <model>` | Model to use — see [Specifying models](#specifying-models) |
 | `-t <float>` | How varied the wording is, 0.0–2.0 |
 | `-T <float>` | Another way of controlling variety, 0.0–1.0 |
-| `-M <int>` | Longest response to accept per page |
+| `-M <int>` or `-M max` | Longest response to accept per page |
 
 ### Notes and dry run
 
@@ -364,7 +364,7 @@ python main.py jh43 transcribe <language> [options]
 | `-m <model>` | Model to use — must be able to read images |
 | `-t <float>` | How varied the wording is, 0.0–2.0 |
 | `-T <float>` | Another way of controlling variety, 0.0–1.0 |
-| `-M <int>` | Longest response to accept |
+| `-M <int>` or `-M max` | Longest response to accept |
 | `-n`, `--notes` | Ask interactively where to add a note |
 | `-ns` / `-nu` / `-nb <text>` | Add a note to the system prompt, the user prompt, or both |
 | `--dry-run` | Show the prompts without calling the API |
@@ -418,15 +418,18 @@ Available on `prompt`, `translate`, `transcribe` and `transcription_review`:
 | `-m <model>`, `--model <model>` | Use a particular model |
 | `-t <float>`, `--temperature <float>` | How varied the wording is, 0.0–2.0 |
 | `-T <float>`, `--top-p <float>` | Another way of controlling variety, 0.0–1.0 |
-| `-M <int>`, `--max-tokens <int>` | Longest response to accept |
+| `-M <int>`, `--max-tokens <int>` | Longest response to accept; `max` for the longest the model can give |
 | `--dry-run` | Show the prompts that would be sent, without calling the API |
 
 If `-M` asks for more than the model can write in one answer, the sandbox asks
 for the most it can write instead and says so, rather than sending a request
 the provider would refuse. A model's limit is found when it is tested (see
 [Adding models](configuration.md#adding-models)); for a model whose provider
-never says, `-M` is sent as given. In the web interface, the **Max** button
-beside the response-length box fills in that limit.
+never says, `-M` is sent as given. `-M max` asks for that limit outright, and
+`max_tokens = "max"` in `preferences.toml` does it for every run — see
+[Asking for the longest answer a model can give](configuration.md#asking-for-the-longest-answer-a-model-can-give).
+In the web interface, the response-length box takes `max` too, and the **Max**
+button beside it fills in that limit as a number.
 
 ---
 

@@ -25,7 +25,7 @@ class TestModelsEndpoint:
         monkeypatch.setattr(app_module, "models_in_reading_order", lambda: ["gpt-4o", "o3-mini"])
         monkeypatch.setattr(app_module, "model_supports_vision", lambda m: m == "gpt-4o")
         monkeypatch.setattr(app_module, "model_accepts_sampling_params", lambda m: m != "o3-mini")
-        monkeypatch.setattr(app_module, "get_model_max_completion_tokens", lambda m, d: d)
+        monkeypatch.setattr(app_module, "response_cap", lambda m, setting, fallback=None: setting)
         monkeypatch.setattr(app_module, "model_owner", lambda m: "Test")
         monkeypatch.setattr(app_module, "resolve_model", lambda **kw: "gpt-4o")
 
@@ -43,7 +43,7 @@ class TestModelsEndpoint:
         monkeypatch.setattr(app_module, "models_in_reading_order", lambda: ["some-model"])
         monkeypatch.setattr(app_module, "model_supports_vision", lambda m: False)
         monkeypatch.setattr(app_module, "model_accepts_sampling_params", lambda m: False)
-        monkeypatch.setattr(app_module, "get_model_max_completion_tokens", lambda m, d: d)
+        monkeypatch.setattr(app_module, "response_cap", lambda m, setting, fallback=None: setting)
         monkeypatch.setattr(app_module, "model_owner", lambda m: "Test")
         monkeypatch.setattr(app_module, "resolve_model", lambda **kw: "some-model")
 
@@ -154,6 +154,38 @@ class TestChat:
         assert conv["temperature"] == 0.3
         assert conv["top_p"] == 0.85
         assert conv["max_tokens"] == 1500
+
+    def test_max_is_saved_as_the_word_and_sent_as_max(self, unlocked_client, monkeypatch):
+        from src.max_tokens import ModelMaximum
+        create = unlocked_client.post("/api/conversations", json={"professor": "heller", "model": "gpt-4o"})
+        conv_id = create.json()["id"]
+        fake_sandbox = MagicMock()
+        fake_sandbox.chat_service.stream_message.return_value = iter([
+            {"type": "done", "content": "ok", "model": "gpt-4o",
+             "prompt_tokens": 1, "completion_tokens": 1, "cost": 0.0001},
+        ])
+        fake_sandbox.chat_service.generate_title.return_value = None
+        sandbox_cls = MagicMock(return_value=fake_sandbox)
+        monkeypatch.setattr("src.runtime.sandbox_processor.SandboxProcessor", sandbox_cls)
+
+        resp = unlocked_client.post("/api/chat", json={
+            "professor": "heller", "conversation_id": conv_id, "message": "Hi", "max_tokens": "MAX",
+        })
+        assert resp.status_code == 200
+        assert sandbox_cls.call_args.kwargs["max_tokens"] == ModelMaximum()
+        conv = unlocked_client.get(
+            "/api/conversations/" + conv_id, params={"professor": "heller"}
+        ).json()
+        assert conv["max_tokens"] == "max"
+
+    def test_a_response_length_that_is_neither_is_refused(self, unlocked_client):
+        create = unlocked_client.post("/api/conversations", json={"professor": "heller", "model": "gpt-4o"})
+        resp = unlocked_client.post("/api/chat", json={
+            "professor": "heller", "conversation_id": create.json()["id"], "message": "Hi",
+            "max_tokens": "lots",
+        })
+        assert resp.status_code == 400
+        assert "not a response length" in resp.json()["detail"]
 
     def test_first_turn_uses_generated_title_when_available(self, unlocked_client, monkeypatch):
         create = unlocked_client.post("/api/conversations", json={"professor": "heller", "model": "gpt-4o"})
@@ -553,7 +585,7 @@ class TestTheModelMenuReadsInOrder:
         )
         monkeypatch.setattr(app_module, "model_supports_vision", lambda m: True)
         monkeypatch.setattr(app_module, "model_accepts_sampling_params", lambda m: True)
-        monkeypatch.setattr(app_module, "get_model_max_completion_tokens", lambda m, d: d)
+        monkeypatch.setattr(app_module, "response_cap", lambda m, setting, fallback=None: setting)
         monkeypatch.setattr(app_module, "model_owner", lambda m: "Test")
         monkeypatch.setattr(app_module, "resolve_model", lambda **kw: "gpt-4o")
         names = [m["name"] for m in
@@ -593,7 +625,7 @@ class TestTheModelSaysWhatItCanDo:
         monkeypatch.setattr(app_module, "models_in_reading_order", lambda: ["o3-mini"])
         monkeypatch.setattr(app_module, "model_supports_vision", lambda m: False)
         monkeypatch.setattr(app_module, "model_accepts_sampling_params", lambda m: False)
-        monkeypatch.setattr(app_module, "get_model_max_completion_tokens", lambda m, d: 16000)
+        monkeypatch.setattr(app_module, "response_cap", lambda m, setting, fallback=None: 16000)
         monkeypatch.setattr(app_module, "get_model_max_output_tokens", lambda m: 100000)
         monkeypatch.setattr(app_module, "model_owner", lambda m: "Test")
         monkeypatch.setattr(app_module, "resolve_model", lambda **kw: "o3-mini")
@@ -685,7 +717,7 @@ class TestTheModelMenuIsGrouped:
         monkeypatch.setattr(app_module, "models_in_reading_order", lambda: ["gpt-4o"])
         monkeypatch.setattr(app_module, "model_supports_vision", lambda m: True)
         monkeypatch.setattr(app_module, "model_accepts_sampling_params", lambda m: True)
-        monkeypatch.setattr(app_module, "get_model_max_completion_tokens", lambda m, d: d)
+        monkeypatch.setattr(app_module, "response_cap", lambda m, setting, fallback=None: setting)
         monkeypatch.setattr(app_module, "model_owner", lambda m: "OpenAI")
         monkeypatch.setattr(app_module, "resolve_model", lambda **kw: "gpt-4o")
         model = unlocked_client.get("/api/models?professor=heller").json()["models"][0]
