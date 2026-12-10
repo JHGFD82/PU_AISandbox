@@ -41,7 +41,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import (
@@ -243,11 +243,19 @@ class NewConversationBody(BaseModel):
 
 
 class ChatAttachmentBody(BaseModel):
-    """A previously extracted document, as returned by POST /api/attachments and sent back on the next chat turn."""
+    """A document or picture as returned by POST /api/attachments, sent back on the next chat turn.
 
+    A document carries its extracted ``text`` and ``char_count``. A picture
+    carries ``stored_as``, the name it was kept under in the conversation's
+    folder; the server reads the picture from there rather than being sent it
+    again.
+    """
+
+    kind: Literal["document", "image"] = "document"
     filename: str
-    text: str
-    char_count: int
+    text: str = ""
+    char_count: int | None = None
+    stored_as: str | None = None
 
 
 class ChatBody(BaseModel):
@@ -938,7 +946,62 @@ def _keep_supplied_document(
         supplying two different documents that happen to share a name is
         ordinary, and losing the first one silently would not be.
     """
-    if not is_on("keep_supplied_documents", False) or not conversation_id:
+    if not is_on("keep_supplied_documents", False):
+        return None
+    return _file_into_conversation(professor, conversation_id, filename, data)
+
+
+def _pictures_for(store, conv):
+    """Return how to read this conversation's kept pictures for the model, or ``None`` if it can't see them.
+
+    Handed to ``Conversation.api_messages()``. ``None`` when the
+    conversation's model can't read images — one switched to mid-conversation,
+    say — so each earlier picture is replaced by a sentence saying it was
+    there, rather than being sent and refused.
+
+    Args:
+        store: The conversation's store, which knows where its folder is.
+        conv: The conversation.
+
+    Returns:
+        A function from a picture's ``stored_as`` name to its data URL (or
+        ``None`` if the file has gone), or ``None``.
+    """
+    if not model_supports_vision(conv.model):
+        return None
+    folder = store.attachments_dir(conv.id)
+
+    def read(stored_as: str) -> str | None:
+        path = folder / os.path.basename(stored_as)
+        try:
+            return attachments.image_data_url(path)
+        except OSError:
+            return None
+
+    return read
+
+
+def _file_into_conversation(
+    professor: str, conversation_id: str, filename: str, data: bytes
+) -> str | None:
+    """Save a file into a conversation's ``attachments`` folder.
+
+    Used for a supplied document when ``keep_supplied_documents`` is on, and
+    always for a picture attached to a chat message, which the conversation
+    cannot do without: it is sent to the model again on every later turn.
+
+    Args:
+        professor: Whose conversation this is, already validated.
+        conversation_id: The conversation it belongs to. Empty, malformed or
+                         not found means there is no folder to put it in.
+        filename: The name to save it under, as the browser gave it.
+        data: The file itself.
+
+    Returns:
+        The name it was saved under, or ``None`` if it couldn't be saved. A
+        name already in use gets a number added rather than being overwritten.
+    """
+    if not conversation_id:
         return None
     store = conversation.ConversationStore(professor)
     try:
@@ -958,8 +1021,9 @@ def _keep_supplied_document(
     try:
         (folder / candidate).write_bytes(data)
     except OSError as e:
-        # A document that could not be filed away is a disappointment, not a
-        # reason to lose the answer that was about to be given about it.
+        # For a document, one that could not be filed away is a disappointment,
+        # not a reason to lose the answer about to be given about it. A picture's
+        # caller says so to the person instead, since it cannot go without one.
         logging.warning("Could not keep %s with conversation %s: %s", name, conversation_id, e)
         return None
     return candidate
@@ -1064,6 +1128,14 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             # than one that does nothing when pressed.
             {
                 "can_reveal": file_picker.can_reveal(),
+                # The kinds of document and picture the + button beside the
+                # message box offers, taken from what attachments.py accepts,
+                # so the file chooser never suggests one that would be refused.
+                # Pictures are listed apart as well, so the page can say
+                # straight away when the chosen model cannot read them.
+                "attachment_extensions": (list(attachments.SUPPORTED_EXTENSIONS)
+                                          + list(attachments.SUPPORTED_IMAGE_EXTENSIONS)),
+                "image_extensions": list(attachments.SUPPORTED_IMAGE_EXTENSIONS),
                 # The actual numbers a message is sent with when a conversation
                 # sets none of its own. Shown rather than described, because
                 # "the model's default" names no value and is not even true —
@@ -1849,13 +1921,19 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         request: Request, professor: str = Form(...), file: UploadFile = File(...),
         conversation_id: str = Form(""),
     ):
-        """Extract text from an uploaded document so it can be attached to a chat turn.
+        """Prepare an uploaded document or picture so it can be attached to a chat turn.
 
-        The AI gateway this project uses has no native file-upload support
-        (see attachments.py's module docstring), so the browser uploads the
-        file here first; the extracted text this returns is what the
-        front end then sends along with the next /api/chat call, not the
-        original file.
+        A document: the AI gateway this project uses has no native
+        file-upload support (see attachments.py's module docstring), so the
+        browser uploads the file here first; the extracted text this returns
+        is what the front end then sends along with the next /api/chat call,
+        not the original file.
+
+        A picture: checked, converted or made smaller if it needs to be, and
+        kept in the conversation's folder whatever ``keep_supplied_documents``
+        says, because it is sent to the model again on every later turn. What
+        this returns names the kept file; the next /api/chat call sends that
+        name back, not the picture.
         """
         _require_unlocked(request)
         _validated_professor(professor)
@@ -1863,6 +1941,9 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             raise HTTPException(400, "No filename was provided with the upload.")
 
         data = await file.read()
+        if attachments.is_image(file.filename):
+            return await _attach_picture(professor, conversation_id, file.filename, data)
+
         fd, tmp_path = tempfile.mkstemp(prefix="pu_webui_upload_")
         try:
             with os.fdopen(fd, "wb") as f:
@@ -1881,6 +1962,48 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             # to somebody's file is answerable rather than invisible.
             "saved_as": kept,
         }
+
+    async def _attach_picture(professor: str, conversation_id: str, filename: str, data: bytes):
+        """The picture half of POST /api/attachments — see that route's docstring."""
+        if not conversation_id:
+            raise HTTPException(400, "Open or start a conversation before attaching a picture.")
+        try:
+            picture = await run_in_threadpool(attachments.prepare_image, data, filename)
+        except attachments.AttachmentError as e:
+            raise HTTPException(400, str(e)) from e
+        stem = os.path.splitext(os.path.basename(filename))[0] or "picture"
+        kept = _file_into_conversation(professor, conversation_id, stem + picture.extension, picture.data)
+        if kept is None:
+            raise HTTPException(
+                400, f"'{filename}' could not be kept with this conversation, so it can't be "
+                     "attached. Check that the conversation still exists and its folder can be written to.",
+            )
+        return {
+            "kind": "image", "filename": filename, "stored_as": kept,
+            "width": picture.width, "height": picture.height,
+        }
+
+    @app.get("/api/conversations/{conversation_id}/attachments/{stored_as}")
+    async def api_attached_picture(
+        request: Request, conversation_id: str, stored_as: str, professor: str
+    ):
+        """Return a picture attached to one of this conversation's messages, to show in the transcript.
+
+        Only a file a message in this conversation names as its attached
+        picture is served, so this can't be used to fetch anything else from
+        the folder.
+        """
+        _require_unlocked(request)
+        professor = _validated_professor(professor)
+        store, conv = _load_conversation(professor, conversation_id)
+        named = any(
+            a.kind == "image" and a.stored_as == stored_as
+            for m in conv.messages for a in m.attachments
+        )
+        path = store.attachments_dir(conv.id) / os.path.basename(stored_as)
+        if not named or not path.is_file():
+            raise HTTPException(404, "Picture not found.")
+        return FileResponse(str(path))
 
     # ── Plugin composer actions ──────────────────────────────────────────────
     # Background jobs (translate/transcribe/...) triggered from a
@@ -2365,7 +2488,29 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         # message can be blank (attach a document and just hit send).
         msg_attachments: list = []
         api_content: str | None = None
-        if body.attachment:
+        if body.attachment and body.attachment.kind == "image":
+            # The picture itself rides along later, read from the
+            # conversation's folder each turn (see Conversation.api_messages());
+            # here it is only checked and recorded. Checked before anything is
+            # saved, so a refusal leaves the conversation as it was.
+            picture = body.attachment
+            stored_as = os.path.basename(picture.stored_as or "")
+            if not stored_as or not (store.attachments_dir(conv.id) / stored_as).is_file():
+                raise HTTPException(
+                    400, f"The picture '{picture.filename}' is no longer with this conversation. "
+                         "Attach it again.",
+                )
+            if not model_supports_vision(conv.model):
+                raise HTTPException(
+                    400, f"{conv.model} can't read images. Choose a model that can (the "
+                         "model options say which), or remove the picture and send your message as text.",
+                )
+            msg_attachments = [conversation.Attachment(
+                filename=picture.filename, kind="image", stored_as=stored_as,
+            )]
+            intro = f"[The professor attached a picture named '{picture.filename}'.]"
+            api_content = f"{intro}\n\n{body.message}" if body.message.strip() else intro
+        elif body.attachment:
             msg_attachments = [
                 conversation.Attachment(
                     filename=body.attachment.filename, char_count=body.attachment.char_count
@@ -2433,7 +2578,8 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
                 # own, so instructions sent once would stop applying the moment
                 # a second message was sent.
                 for event in sandbox.chat_service.stream_message(
-                    conv.api_messages(), system_prompt=conv.system_prompt
+                    conv.api_messages(image_url=_pictures_for(store, conv)),
+                    system_prompt=conv.system_prompt,
                 ):
                     if event["type"] == "delta":
                         yield _sse(event)

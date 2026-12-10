@@ -324,7 +324,9 @@ class TestChat:
         conv = [e for e in events if e["type"] == "done"][0]["conversation"]
         user_msg = conv["messages"][-2]
         assert user_msg["content"] == "Summarize this"
-        assert user_msg["attachments"] == [{"filename": "report.pdf", "char_count": 20}]
+        assert user_msg["attachments"] == [
+            {"filename": "report.pdf", "char_count": 20, "kind": "document", "stored_as": None}
+        ]
         assert "Q3 revenue rose 12%." not in user_msg["content"]
 
         # The model itself must have received the document text — check what
@@ -767,3 +769,90 @@ class TestACutOffStreamEndToEnd:
         # And it was counted as spending nobody could measure.
         assert noted["model"] == "gpt-4o"
         assert "no usage" in noted["note"]
+
+
+class TestSendingAPicture:
+    """A picture goes to a model that can read images, and is refused for one that can't."""
+
+    def _conv_with_kept_picture(self, client, model="gpt-4o"):
+        conv_id = client.post(
+            "/api/conversations", json={"professor": "heller", "model": model}
+        ).json()["id"]
+        store = sys.modules["_pu_webui_conversation"].ConversationStore("heller")
+        folder = store.attachments_dir(conv_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "seal.png").write_bytes(b"\x89PNG fake picture")
+        return conv_id
+
+    def _fake_sandbox(self, monkeypatch):
+        fake = MagicMock()
+        fake.chat_service.stream_message.return_value = iter([
+            {"type": "done", "content": "A seal.", "model": "gpt-4o",
+             "prompt_tokens": 900, "completion_tokens": 3, "cost": 0.003},
+        ])
+        fake.chat_service.generate_title.return_value = None
+        monkeypatch.setattr("src.runtime.sandbox_processor.SandboxProcessor", lambda *a, **kw: fake)
+        return fake
+
+    def _picture(self, stored_as="seal.png"):
+        return {"kind": "image", "filename": "seal.png", "stored_as": stored_as}
+
+    def test_the_model_is_shown_the_picture(self, unlocked_client, monkeypatch):
+        conv_id = self._conv_with_kept_picture(unlocked_client)
+        fake = self._fake_sandbox(monkeypatch)
+        resp = unlocked_client.post("/api/chat", json={
+            "professor": "heller", "conversation_id": conv_id, "message": "What is this?",
+            "model": "gpt-4o", "attachment": self._picture(),
+        })
+        events = _parse_sse(resp.text)
+        conv = [e for e in events if e["type"] == "done"][0]["conversation"]
+        assert conv["messages"][-2]["attachments"] == [
+            {"filename": "seal.png", "char_count": None, "kind": "image", "stored_as": "seal.png"}
+        ]
+        sent = fake.chat_service.stream_message.call_args[0][0]
+        parts = sent[-1]["content"]
+        assert "What is this?" in parts[0]["text"]
+        assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+    def test_a_model_that_cannot_read_images_is_refused_before_anything_is_saved(
+        self, unlocked_client, monkeypatch
+    ):
+        conv_id = self._conv_with_kept_picture(unlocked_client, model="old-text-model")
+        self._fake_sandbox(monkeypatch)
+        resp = unlocked_client.post("/api/chat", json={
+            "professor": "heller", "conversation_id": conv_id, "message": "What is this?",
+            "model": "old-text-model", "attachment": self._picture(),
+        })
+        assert resp.status_code == 400
+        assert "can't read images" in resp.json()["detail"]
+        conv = unlocked_client.get(f"/api/conversations/{conv_id}", params={"professor": "heller"}).json()
+        assert conv["messages"] == []
+
+    def test_a_picture_that_is_not_in_the_folder_is_refused(self, unlocked_client, monkeypatch):
+        conv_id = self._conv_with_kept_picture(unlocked_client)
+        self._fake_sandbox(monkeypatch)
+        for stored_as in ("missing.png", "../../settings.toml", ""):
+            resp = unlocked_client.post("/api/chat", json={
+                "professor": "heller", "conversation_id": conv_id, "message": "x",
+                "model": "gpt-4o", "attachment": self._picture(stored_as),
+            })
+            assert resp.status_code == 400, stored_as
+
+    def test_after_switching_to_a_text_model_earlier_pictures_become_a_note(
+        self, unlocked_client, monkeypatch
+    ):
+        conv_id = self._conv_with_kept_picture(unlocked_client)
+        self._fake_sandbox(monkeypatch)
+        unlocked_client.post("/api/chat", json={
+            "professor": "heller", "conversation_id": conv_id, "message": "What is this?",
+            "model": "gpt-4o", "attachment": self._picture(),
+        })
+        fake = self._fake_sandbox(monkeypatch)
+        unlocked_client.post("/api/chat", json={
+            "professor": "heller", "conversation_id": conv_id, "message": "And now?",
+            "model": "old-text-model",
+        })
+        sent = fake.chat_service.stream_message.call_args[0][0]
+        first = sent[0]["content"]
+        assert all(p["type"] == "text" for p in first)
+        assert "cannot read images" in first[-1]["text"]

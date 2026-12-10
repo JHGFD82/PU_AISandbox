@@ -30,7 +30,7 @@ import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from src.file_writing import write_in_one_step
 
@@ -139,21 +139,34 @@ def new_conversation_id() -> str:
 
 @dataclass
 class Attachment:
-    """A document attached to a message, for display purposes only.
+    """A document or picture attached to a message.
 
-    The document's extracted text itself lives in that message's
-    ``api_content`` (what actually gets sent to the model), not here — this
-    is just enough to show a small "📎 filename" chip in the conversation
-    without the full extracted text cluttering the visible chat history.
+    For a document, this is for display only: the document's extracted text
+    lives in that message's ``api_content`` (what actually gets sent to the
+    model), and this is just enough to show a small "📎 filename" chip without
+    the full text cluttering the visible chat history.
+
+    For a picture, the picture itself is kept in the conversation's
+    ``attachments`` folder, and this records which file it is, so it can be
+    shown in the transcript and sent to the model again on every later turn
+    (a model remembers nothing between turns — see ``api_messages()``).
 
     Args:
         filename: The original filename the professor uploaded.
-        char_count: How many characters of text were extracted from it,
-                    shown as a size hint next to the filename.
+        char_count: For a document, how many characters of text were
+                    extracted from it, shown as a size hint next to the
+                    filename. ``None`` for a picture.
+        kind: ``'document'`` or ``'image'``.
+        stored_as: For a picture, its file's name inside the conversation's
+                   ``attachments`` folder. That can differ from ``filename``:
+                   a TIFF is kept as a PNG, and a second picture with the same
+                   name gets a number added. ``None`` for a document.
     """
 
     filename: str
-    char_count: int
+    char_count: Optional[int] = None
+    kind: str = "document"
+    stored_as: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -426,8 +439,10 @@ class Conversation:
             system_prompt=data.get("system_prompt"),
         )
 
-    def api_messages(self) -> list[dict[str, str]]:
-        """Return this conversation's messages in the plain {role, content} shape the AI API expects.
+    def api_messages(
+        self, image_url: Optional[Callable[[str], Optional[str]]] = None,
+    ) -> list[dict[str, Any]]:
+        """Return this conversation's messages in the {role, content} shape the AI API expects.
 
         Uses each message's ``api_content`` in place of its displayed
         ``content`` when one is set — this is how an attached document's
@@ -435,16 +450,51 @@ class Conversation:
         docstring) without that text ever being shown in the visible chat
         transcript.
 
+        A message with a picture attached is sent as its text followed by the
+        picture, in the OpenAI ``image_url`` form, which PortKey translates for
+        every provider (see ``ChatService._prepare_turn()``). Every picture in
+        the conversation is sent again on every turn, since a model remembers
+        nothing between them.
+
         Skips any message whose ``kind`` isn't ``'message'`` — a job
         progress ping, result, or error isn't dialogue the model actually
         said or should treat as conversational context (see ``Message``'s
         docstring).
+
+        Args:
+            image_url: How to get a kept picture as a data URL (see
+                       ``attachments.image_data_url()``), given its
+                       ``stored_as`` name; it returns ``None`` for a picture
+                       that is no longer there. ``None`` when the
+                       conversation's model can't read images: each picture is
+                       then replaced by a sentence telling the model one was
+                       there, so it does not answer as if nothing had been
+                       shown.
         """
-        return [
-            {"role": m.role, "content": m.api_content if m.api_content is not None else m.content}
-            for m in self.messages
-            if m.kind == "message"
-        ]
+        out: list[dict[str, Any]] = []
+        for m in self.messages:
+            if m.kind != "message":
+                continue
+            text = m.api_content if m.api_content is not None else m.content
+            images = [a for a in m.attachments if a.kind == "image"]
+            if not images:
+                out.append({"role": m.role, "content": text})
+                continue
+            parts: list[dict[str, Any]] = [{"type": "text", "text": text}] if text else []
+            notes: list[str] = []
+            for a in images:
+                url = image_url(a.stored_as) if image_url and a.stored_as else None
+                if url:
+                    parts.append({"type": "image_url", "image_url": {"url": url}})
+                elif image_url is None:
+                    notes.append(f"[The picture '{a.filename}' is not included: "
+                                 "the model now in use cannot read images.]")
+                else:
+                    notes.append(f"[The picture '{a.filename}' is no longer available.]")
+            if notes:
+                parts.append({"type": "text", "text": "\n".join(notes)})
+            out.append({"role": m.role, "content": parts})
+        return out
 
     def display_messages(self) -> list[dict[str, str]]:
         """Return messages in the same {role, content} shape as api_messages(), but using only what's shown in the transcript.

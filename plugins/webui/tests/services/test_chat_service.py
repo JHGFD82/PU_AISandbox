@@ -366,3 +366,29 @@ class TestGenerateTitle:
         with patch.object(svc, "_create_completion_stream", side_effect=boom):
             with pytest.raises(RuntimeError, match="connection reset"):
                 list(svc.stream_message([{"role": "user", "content": "hi"}]))
+
+
+class TestPicturesReachTheModel:
+    _MESSAGES = [{"role": "user", "content": [
+        {"type": "text", "text": "What is this?"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+    ]}]
+
+    @pytest.mark.parametrize("model", ["gpt-4o", "claude-sonnet-5-5"])
+    def test_a_picture_is_sent_as_image_url_to_every_model(self, svc, monkeypatch, model):
+        """Claude included. Through PortKey, Claude's own image block is
+        dropped in silence: the model reads the text and answers that no
+        picture was sent. Checked against claude-sonnet-5-5 and
+        claude-opus-5-5 on 9 Dec 2026."""
+        monkeypatch.setattr("src.services.base_service.resolve_model", lambda **_: model)
+        captured = []
+
+        def fake_create(model, messages, max_tokens, **kw):
+            captured.extend(messages)
+            return _FakeResponse("A seal.")
+
+        with patch.object(svc, "_create_completion", side_effect=fake_create):
+            svc.send_message(self._MESSAGES)
+        assert captured[-1]["content"][1] == {
+            "type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"},
+        }

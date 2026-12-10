@@ -148,3 +148,74 @@ class TestExtractedDocument:
         doc = attachments.extract_text(path, "notes.txt")
         assert doc.char_count == len(doc.text)
         assert isinstance(doc, attachments.ExtractedDocument)
+
+
+def _picture(width: int, height: int, fmt: str = "png", alpha: bool = False) -> bytes:
+    """A plain grey picture of the given size, as the bytes of a file."""
+    import fitz
+
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, width, height), 1 if alpha else 0)
+    pix.clear_with(180)
+    return pix.tobytes(fmt)
+
+
+class TestPictures:
+    def test_pictures_are_told_from_documents_by_name(self):
+        assert attachments.is_image("Scan 3.JPG")
+        assert attachments.is_image("page.tiff")
+        assert not attachments.is_image("notes.txt")
+        assert not attachments.is_image("no-extension")
+
+    def test_a_small_png_is_kept_exactly_as_it_was(self):
+        data = _picture(40, 30)
+        picture = attachments.prepare_image(data, "small.png")
+        assert picture.data == data
+        assert picture.extension == ".png"
+        assert (picture.width, picture.height) == (40, 30)
+
+    def test_a_large_picture_is_made_smaller(self):
+        picture = attachments.prepare_image(_picture(5000, 3000, "jpg"), "photo.jpg")
+        assert max(picture.width, picture.height) <= attachments.MAX_IMAGE_SIDE
+        assert len(picture.data) <= attachments.MAX_IMAGE_BYTES
+
+    def test_a_photograph_made_smaller_stays_a_jpeg(self):
+        """As a PNG a camera's photograph is several times the size, and it is
+        sent again with every later message."""
+        picture = attachments.prepare_image(_picture(5000, 3000, "jpg"), "_DSC4175.jpg")
+        assert picture.extension == ".jpg"
+        assert picture.data.startswith(b"\xff\xd8")
+
+    def test_a_format_services_refuse_is_converted(self, tmp_path):
+        """A scanner's TIFF is common, and would be turned down as it is."""
+        import subprocess
+
+        png = tmp_path / "page.png"
+        png.write_bytes(_picture(60, 40))
+        tiff = tmp_path / "page.tiff"
+        made = subprocess.run(["sips", "-s", "format", "tiff", str(png), "--out", str(tiff)],
+                              capture_output=True)
+        if made.returncode != 0 or not tiff.exists():
+            pytest.skip("no way to make a TIFF on this computer")
+        picture = attachments.prepare_image(tiff.read_bytes(), "page.tiff")
+        assert picture.extension == ".png"
+        assert picture.data.startswith(b"\x89PNG")
+
+    def test_something_that_is_not_a_picture_is_refused(self):
+        with pytest.raises(attachments.AttachmentError, match="as a picture"):
+            attachments.prepare_image(b"definitely not an image", "fake.png")
+
+    def test_a_webp_is_passed_on_unopened(self):
+        """PyMuPDF can't open WebP, but every service that reads images accepts it."""
+        data = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 24
+        picture = attachments.prepare_image(data, "photo.webp")
+        assert picture.data == data and picture.extension == ".webp"
+
+    def test_a_document_name_is_not_prepared_as_a_picture(self):
+        with pytest.raises(attachments.AttachmentError, match="isn't a supported file type"):
+            attachments.prepare_image(_picture(10, 10), "notes.txt")
+
+    def test_a_kept_picture_is_written_out_as_a_data_url(self, tmp_path):
+        path = tmp_path / "small.png"
+        path.write_bytes(_picture(4, 4))
+        url = attachments.image_data_url(path)
+        assert url.startswith("data:image/png;base64,iVBOR")

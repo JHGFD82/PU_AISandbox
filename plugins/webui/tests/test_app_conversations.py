@@ -152,6 +152,19 @@ class TestRenameConversation:
 
 
 class TestUploadAttachment:
+    def test_the_attach_button_offers_exactly_what_can_be_read(self, unlocked_client):
+        """The file chooser's lists come from attachments.py by way of the
+        route, so a type added or dropped there changes what is offered."""
+        import re
+
+        attachments = sys.modules["_pu_webui_attachments"]
+        page = unlocked_client.get("/").text
+        accept = re.search(r'id="attach-input"[^>]*accept="([^"]*)"', page, re.S).group(1)
+        assert set(accept.split(",")) == (set(attachments.SUPPORTED_EXTENSIONS)
+                                          | set(attachments.SUPPORTED_IMAGE_EXTENSIONS))
+        pictures = re.search(r'id="attach-input"[^>]*data-image-extensions="([^"]*)"', page, re.S).group(1)
+        assert set(pictures.split(",")) == set(attachments.SUPPORTED_IMAGE_EXTENSIONS)
+
     def test_uploads_and_extracts_text(self, unlocked_client):
         resp = unlocked_client.post(
             "/api/attachments",
@@ -401,3 +414,91 @@ class TestKeepingSuppliedDocuments:
         conv_id = self._conv(unlocked_client)
         saved = self._upload(unlocked_client, conv_id, b"../../escaped.txt").json()["saved_as"]
         assert saved == "escaped.txt"
+
+
+def _png(width=40, height=30) -> bytes:
+    import fitz
+
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, width, height), 0)
+    pix.clear_with(180)
+    return pix.tobytes("png")
+
+
+class TestAttachingAPicture:
+    """A picture is kept with its conversation, because every later turn sends it again."""
+
+    def _conv(self, client):
+        return client.post(
+            "/api/conversations", json={"professor": "heller", "model": "gpt-4o"}
+        ).json()["id"]
+
+    def _upload(self, client, conversation_id, name="seal.png", data=None):
+        return client.post(
+            "/api/attachments",
+            files={"file": (name, data if data is not None else _png(), "image/png")},
+            data={"professor": "heller", "conversation_id": conversation_id},
+        )
+
+    def test_it_is_kept_even_with_document_keeping_off(self, unlocked_client, preference_file):
+        from src.plugin_preferences import set_live
+        set_live(preference_file, "webui", "keep_supplied_documents", "false")
+        conv_id = self._conv(unlocked_client)
+        resp = self._upload(unlocked_client, conv_id)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["kind"] == "image" and body["stored_as"] == "seal.png"
+        store = sys.modules["_pu_webui_conversation"].ConversationStore("heller")
+        assert (store.attachments_dir(conv_id) / "seal.png").read_bytes().startswith(b"\x89PNG")
+
+    def test_it_needs_a_conversation_to_be_kept_in(self, unlocked_client):
+        resp = self._upload(unlocked_client, "")
+        assert resp.status_code == 400
+        assert "conversation" in resp.json()["detail"]
+
+    def test_a_file_that_is_not_a_picture_is_refused(self, unlocked_client):
+        conv_id = self._conv(unlocked_client)
+        resp = self._upload(unlocked_client, conv_id, data=b"not a picture")
+        assert resp.status_code == 400
+        assert "as a picture" in resp.json()["detail"]
+
+    def test_two_pictures_with_one_name_are_both_kept(self, unlocked_client):
+        conv_id = self._conv(unlocked_client)
+        first = self._upload(unlocked_client, conv_id).json()["stored_as"]
+        second = self._upload(unlocked_client, conv_id).json()["stored_as"]
+        assert first == "seal.png" and second == "seal (2).png"
+
+
+class TestShowingAnAttachedPicture:
+    def _conversation_with_picture(self, client, picture_name="seal.png"):
+        conversation = sys.modules["_pu_webui_conversation"]
+        conv_id = client.post(
+            "/api/conversations", json={"professor": "heller", "model": "gpt-4o"}
+        ).json()["id"]
+        store = conversation.ConversationStore("heller")
+        folder = store.attachments_dir(conv_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / picture_name).write_bytes(_png())
+        (folder / "other.png").write_bytes(_png())
+        conv = store.load(conv_id)
+        conv.messages.append(conversation.Message(
+            role="user", content="", timestamp="t",
+            attachments=[conversation.Attachment(filename=picture_name, kind="image",
+                                                 stored_as=picture_name)],
+        ))
+        store.save(conv)
+        return conv_id
+
+    def test_a_picture_a_message_names_is_shown(self, unlocked_client):
+        conv_id = self._conversation_with_picture(unlocked_client)
+        resp = unlocked_client.get(f"/api/conversations/{conv_id}/attachments/seal.png?professor=heller")
+        assert resp.status_code == 200
+        assert resp.content.startswith(b"\x89PNG")
+
+    def test_nothing_else_in_the_folder_can_be_fetched(self, unlocked_client):
+        conv_id = self._conversation_with_picture(unlocked_client)
+        resp = unlocked_client.get(f"/api/conversations/{conv_id}/attachments/other.png?professor=heller")
+        assert resp.status_code == 404
+
+    def test_requires_unlock(self, client):
+        resp = client.get("/api/conversations/c_0011223344556677/attachments/seal.png?professor=heller")
+        assert resp.status_code == 401

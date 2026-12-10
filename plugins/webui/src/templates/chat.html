@@ -454,17 +454,43 @@
   /* It goes green only while it is a tick, so the row is not coloured at rest. */
   .msg-action-btn.copied { color: var(--badge-set-text); }
 
-  /* Attachment chips: a small "📎 filename" read-only pill rendered inside a
-     message bubble for a turn that already has an attachment on it (from
-     conversation history, or produced by a future dedicated document
-     workflow). The general-purpose chat composer itself offers no way to
-     add new ones. */
+  /* Attachment chips: a small "📎 filename" pill. Inside a message, it marks a
+     turn that was sent with a document. Above the message box, it is the
+     document waiting to go with the next message, with a cross to take it
+     off again. */
   .attachment-chip {
     display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.55rem;
     border-radius: var(--radius-pill); font-size: var(--text-xs); white-space: nowrap;
   }
   .attachment-chip svg { width: 12px; height: 12px; flex: none; }
   .msg-attachment-chip { background: var(--hover-bg); color: inherit; margin-top: var(--space-2); }
+  #attachment-row { padding: var(--space-2) 1rem 0; background: var(--panel-bg); }
+  #attachment-row[hidden] { display: none; }
+  #attachment-row .attachment-chip {
+    background: var(--hover-bg); border: 1px solid var(--border); color: var(--text);
+    max-width: 100%;
+  }
+  #pending-attachment-name { overflow: hidden; text-overflow: ellipsis; }
+  #pending-attachment-clip { display: inline-flex; }
+  #pending-attachment-clip[hidden], #pending-attachment-thumb[hidden] { display: none; }
+  #pending-attachment-thumb {
+    width: 28px; height: 28px; object-fit: cover; flex: none;
+    border-radius: var(--radius-sm); margin: -0.15rem 0 -0.15rem -0.3rem;
+  }
+  /* A picture sent with a message, shown in the transcript at a size that
+     leaves the conversation readable; clicking it opens it whole. */
+  .msg-image-link { display: block; width: fit-content; margin-top: var(--space-2); }
+  .msg-image {
+    display: block; max-width: min(100%, 320px); max-height: 240px;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+  }
+  #pending-attachment-remove {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; padding: 0; border: none; border-radius: var(--radius-pill);
+    background: transparent; color: var(--text-muted); cursor: pointer; flex: none;
+  }
+  #pending-attachment-remove:hover { background: var(--border); color: var(--text); }
+  #pending-attachment-remove svg { width: 10px; height: 10px; }
 
   /* One line above the message box, about the conversation rather than about
      the sandbox: what is open, what it has cost, and the two things anyone
@@ -750,7 +776,8 @@
      visually disabled (the "why" is explained in #job-progress-box
      below it instead of a placeholder), rather than the job silently
      blocking a send attempt with only a 409 to go on. */
-  #composer.job-locked textarea, #composer.job-locked #send-btn, #composer.job-locked .plugin-action-btn {
+  #composer.job-locked textarea, #composer.job-locked #send-btn, #composer.job-locked .plugin-action-btn,
+  #composer.job-locked #attach-btn {
     opacity: 0.55; pointer-events: none;
   }
 
@@ -1100,6 +1127,19 @@
          read as JavaScript by an editor and a Jinja call in one is a syntax
          error to it — the rule the body tag's attributes follow too. -->
     <template id="icon-download">{{ icons.download() }}</template>
+    <template id="icon-paperclip">{{ icons.paperclip() }}</template>
+    <!-- The document waiting to go with the next message, once one has been
+         chosen with the + button. -->
+    <div id="attachment-row" hidden>
+      <span class="attachment-chip" id="pending-attachment-chip">
+        <span id="pending-attachment-clip">{{ icons.paperclip() }}</span>
+        <img id="pending-attachment-thumb" alt="" hidden>
+        <span id="pending-attachment-name"></span>
+        <button type="button" id="pending-attachment-remove" title="Remove this document" aria-label="Remove this document">
+          {{ icons.plus("icon-as-cross") }}
+        </button>
+      </span>
+    </div>
     <div id="composer">
       <div class="plugin-action-wrap" id="plugin-action-wrap">
         <button type="button" class="icon-btn plugin-action-btn" id="plugin-action-btn"
@@ -1109,6 +1149,18 @@
         </button>
         <div class="action-picker" id="action-picker" hidden></div>
       </div>
+      <!-- Attaching a document or a picture. A document's text is read out
+           here and sent with the next message, so it works with every model;
+           a picture is sent as it is, to a model that can read images. The
+           kinds of file come from the server, so this list and attachments.py
+           cannot disagree. -->
+      <button type="button" class="icon-btn" id="attach-btn"
+              title="Attach a document or picture" aria-label="Attach a document or picture">
+        {{ icons.plus() }}
+      </button>
+      <input type="file" id="attach-input" hidden
+             accept="{{ attachment_extensions | default([]) | join(',') }}"
+             data-image-extensions="{{ image_extensions | default([]) | join(',') }}">
       <label class="visually-hidden" for="input">Message</label>
       <textarea id="input" placeholder="Ask a question, or paste a passage. Enter sends, Shift+Enter starts a new line."></textarea>
       <button id="send-btn">Send</button>
@@ -1406,6 +1458,9 @@ const state = {
   // it out, for grouping the filter's models by service and then company.
   modelGroups: {},
   models: [], defaultModel: null,
+  // A document chosen with the + button and read, waiting to go with the next
+  // message: { filename, text, char_count } as /api/attachments returned it.
+  pendingAttachment: null,
   pluginActions: [], languages: null, jobPollTimer: null, jobLocked: false, activeAction: null,
   // The job modal's full field list for whichever action is open right now
   // — the plugin's own declared fields plus the shared sampling fields this
@@ -1517,6 +1572,7 @@ async function chooseProfessor(netid, name) {
   state.professor = netid;
   await api("/api/active-professor", { method: "POST", body: JSON.stringify({ professor: netid }) });
   state.conversationId = null;
+  clearPendingAttachment();
   // Another person's list: a filter chosen for the last one would only hide
   // things from them.
   state.filter = defaultFilter();
@@ -3171,6 +3227,7 @@ function setComposerLocked(locked) {
   input.readOnly = locked;
   document.getElementById("send-btn").disabled = locked;
   document.getElementById("plugin-action-btn").disabled = locked;
+  document.getElementById("attach-btn").disabled = locked;
   document.getElementById("job-progress-box").hidden = !locked;
   if (!locked) resetJobProgressBox();
 }
@@ -3323,6 +3380,7 @@ async function deleteConversationFromMenu(id, title) {
     state.conversationId = null;
     state.conversationModel = null;
     state.conversationHasMessages = false;
+    clearPendingAttachment();
     renderMessages(null);
   }
   await loadConversations();
@@ -3732,8 +3790,7 @@ async function loadUsage() {
 function attachmentChipElement(filename, charCount) {
   const chip = document.createElement("span");
   chip.className = "attachment-chip msg-attachment-chip";
-  chip.innerHTML = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" ' +
-    'stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 4.2L4.9 8.5a1.6 1.6 0 002.3 2.3l4.1-4.1a2.7 2.7 0 00-3.8-3.8L3.4 7a3.8 3.8 0 005.4 5.4L12.6 8.6"/></svg>';
+  chip.innerHTML = document.getElementById("icon-paperclip").innerHTML;
   const label = document.createElement("span");
   label.textContent = charCount != null ? `${filename} (${charCount.toLocaleString()} characters)` : filename;
   chip.appendChild(label);
@@ -3868,6 +3925,10 @@ function renderMessages(conv) {
       renderMarkdownInto(div, m.content, conv.title);
     }
     (m.attachments || []).forEach(a => {
+      if (a.kind === "image" && a.stored_as) {
+        div.appendChild(messagePictureElement(attachedPictureUrl(conv.id, a.stored_as), a.filename));
+        return;
+      }
       if (m.content) div.appendChild(document.createElement("br"));
       div.appendChild(attachmentChipElement(a.filename, a.char_count));
     });
@@ -3936,6 +3997,9 @@ async function openConversation(id) {
   // reply was arriving, though the box would still show it.
   const movingTo = state.conversationId !== id;
   state.conversationId = id;
+  // A document waiting to be sent belongs to the conversation it was chosen
+  // in, so it does not follow you to another one.
+  if (movingTo) clearPendingAttachment();
   const conv = await api(`/api/conversations/${id}?professor=${encodeURIComponent(state.professor)}`);
   state.conversationModel = conv.model;
   state.conversationHasMessages = conv.messages.length > 0;
@@ -3978,6 +4042,7 @@ async function beginConversationOn(model) {
   state.conversationModel = conv.model;
   state.conversationHasMessages = false;
   state.sampling = { temperature: null, top_p: null, max_tokens: null, system_prompt: null };
+  clearPendingAttachment();
   renderMessages(conv);
   await loadConversations();
   return conv;
@@ -3990,13 +4055,173 @@ document.getElementById("new-conv").addEventListener("click", async () => {
     document.getElementById("model-field").value || state.defaultModel);
 });
 
-function appendPendingMessage(text) {
+// ── Attaching a document or picture ──────────────────────────────────────
+// The + button beside the message box. The chosen file goes to the server
+// (attachments.py), and what comes back waits above the box until the next
+// message is sent.
+//
+// A document has its text read out, and that text is what is sent: the model
+// never sees the file itself, so this works the same with every model. A
+// picture has no text to read out, so the picture itself is sent, and only a
+// model that can read images can be given one. The server keeps it in the
+// conversation's folder and sends it again with every later message.
+
+function isPicture(filename) {
+  const known = (document.getElementById("attach-input").dataset.imageExtensions || "")
+    .split(",").filter(Boolean);
+  const dot = filename.lastIndexOf(".");
+  return dot >= 0 && known.includes(filename.slice(dot).toLowerCase());
+}
+
+function modelCanReadImages(modelName) {
+  const model = (state.models || []).find(m => m.name === catalogKey(modelName));
+  return !!(model && model.supports_vision === true);
+}
+
+function cannotSeePicturesMessage(modelName) {
+  return `${modelName} can't read images. Choose a model that can (the model ` +
+    `options say which), then attach the picture again.`;
+}
+
+// thumbnailUrl: a picture's preview, made in the browser from the chosen
+// file; omitted for a document, which shows the paperclip instead.
+function showPendingAttachment(label, thumbnailUrl) {
+  document.getElementById("pending-attachment-name").textContent = label;
+  const thumb = document.getElementById("pending-attachment-thumb");
+  thumb.hidden = !thumbnailUrl;
+  if (thumbnailUrl) thumb.src = thumbnailUrl; else thumb.removeAttribute("src");
+  document.getElementById("pending-attachment-clip").hidden = !!thumbnailUrl;
+  document.getElementById("attachment-row").hidden = false;
+}
+
+// keepPreview: true when the message it was waiting for has just been sent,
+// whose bubble is still showing the picture's preview.
+function clearPendingAttachment(keepPreview) {
+  const waiting = state.pendingAttachment;
+  if (waiting && waiting.previewUrl && keepPreview !== true) URL.revokeObjectURL(waiting.previewUrl);
+  state.pendingAttachment = null;
+  document.getElementById("attachment-row").hidden = true;
+  // Emptied so that choosing the same file again still counts as a choice.
+  document.getElementById("attach-input").value = "";
+}
+
+// What the server is sent for the waiting attachment: a document's text, or
+// the name a picture was kept under. Never the preview, which only this page
+// can read.
+function attachmentForTheServer(attachment) {
+  if (!attachment) return null;
+  if (attachment.kind === "image") {
+    return { kind: "image", filename: attachment.filename, stored_as: attachment.stored_as };
+  }
+  return { kind: "document", filename: attachment.filename, text: attachment.text,
+           char_count: attachment.char_count };
+}
+
+// A picture in a message: small, with the whole of it a click away.
+function messagePictureElement(url, filename) {
+  const link = document.createElement("a");
+  link.className = "msg-image-link";
+  link.href = url; link.target = "_blank"; link.rel = "noopener";
+  link.title = filename;
+  const img = document.createElement("img");
+  img.className = "msg-image";
+  img.src = url; img.alt = filename;
+  link.appendChild(img);
+  return link;
+}
+
+function attachedPictureUrl(conversationId, storedAs) {
+  return `/api/conversations/${conversationId}/attachments/${encodeURIComponent(storedAs)}` +
+    `?professor=${encodeURIComponent(state.professor)}`;
+}
+
+// The open conversation, or a new one on the chosen model if none is open.
+// Attaching needs one as much as sending does: the conversation's folder is
+// where a copy of the document is kept when that setting is on.
+async function ensureConversation(model) {
+  if (state.conversationId) return;
+  const conv = await api("/api/conversations", {
+    method: "POST",
+    body: JSON.stringify({ professor: state.professor, model }),
+  });
+  state.conversationId = conv.id;
+  state.conversationModel = conv.model;
+  await loadConversations();
+}
+
+document.getElementById("attach-btn").addEventListener("click", () => {
+  if (state.jobLocked) return;
+  document.getElementById("attach-input").click();
+});
+document.getElementById("pending-attachment-remove").addEventListener("click", () => clearPendingAttachment());
+document.getElementById("attach-input").addEventListener("change", async () => {
+  const input = document.getElementById("attach-input");
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const chosenModel = document.getElementById("model-field").value || state.defaultModel;
+  const picture = isPicture(file.name);
+  // Said now rather than after the upload, or at Send: the model is already
+  // chosen, and nothing about the picture would change the answer.
+  if (picture && !modelCanReadImages(chosenModel)) {
+    input.value = "";
+    alert(cannotSeePicturesMessage(chosenModel));
+    return;
+  }
+  const attachBtn = document.getElementById("attach-btn");
+  attachBtn.disabled = true;
+  clearPendingAttachment();
+  const previewUrl = picture ? URL.createObjectURL(file) : null;
+  showPendingAttachment(`Reading ${file.name}…`, previewUrl);
+  try {
+    await ensureConversation(chosenModel);
+    // Remembered so that a document still being read when you move to another
+    // conversation is not then attached to that one.
+    const readingFor = state.conversationId;
+    const form = new FormData();
+    form.append("professor", state.professor);
+    form.append("conversation_id", readingFor);
+    form.append("file", file);
+    const res = await fetch("/api/attachments", { method: "POST", body: form });
+    if (!res.ok) {
+      let detail = "The document could not be read.";
+      try { detail = (await res.json()).detail || detail; } catch (_) { /* not JSON */ }
+      throw new Error(detail);
+    }
+    const doc = await res.json();
+    if (state.conversationId !== readingFor) {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      return;
+    }
+    if (doc.kind === "image") {
+      state.pendingAttachment = { kind: "image", filename: doc.filename, stored_as: doc.stored_as, previewUrl };
+      showPendingAttachment(`${doc.filename} (picture)`, previewUrl);
+    } else {
+      state.pendingAttachment = { kind: "document", filename: doc.filename, text: doc.text, char_count: doc.char_count };
+      showPendingAttachment(`${doc.filename} (${doc.char_count.toLocaleString()} characters)`);
+    }
+    document.getElementById("input").focus();
+  } catch (e) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    clearPendingAttachment();
+    alert(`Couldn't attach that ${picture ? "picture" : "document"}: ` + e.message);
+  } finally {
+    attachBtn.disabled = state.jobLocked;
+  }
+});
+
+function appendPendingMessage(text, attachment) {
   const box = document.getElementById("messages");
   const empty = box.querySelector(".empty");
   if (empty) empty.remove();
   const { leaf, body } = messageLeaf("user", "you");
   body.classList.add("verbatim");
   body.textContent = text;
+  if (attachment && attachment.kind === "image") {
+    body.appendChild(messagePictureElement(attachment.previewUrl, attachment.filename));
+  } else if (attachment) {
+    if (text) body.appendChild(document.createElement("br"));
+    body.appendChild(attachmentChipElement(attachment.filename, attachment.char_count));
+  }
   const meta = document.createElement("div");
   meta.className = "meta waiting";
   meta.textContent = "waiting...";
@@ -4011,9 +4236,19 @@ async function sendMessage() {
   if (state.jobLocked) return;
   const input = document.getElementById("input");
   const text = input.value.trim();
-  if (!text) return;
+  const attachment = state.pendingAttachment;
+  // A document on its own is a message: the server says as much to the model.
+  if (!text && !attachment) return;
 
   const chosenModel = document.getElementById("model-field").value || state.defaultModel;
+  // The model can be changed after a picture is attached. Stopped here, with
+  // the message and picture left where they are, rather than refused by the
+  // server once both have been cleared away.
+  if (attachment && attachment.kind === "image" && !modelCanReadImages(chosenModel)) {
+    alert(`${chosenModel} can't read images. Choose a model that can (the model ` +
+      `options say which), or remove the picture and send your message as text.`);
+    return;
+  }
   if (state.conversationHasMessages && state.conversationModel && chosenModel !== state.conversationModel) {
     const proceed = confirm(
       `This conversation has been using "${state.conversationModel}". ` +
@@ -4024,18 +4259,13 @@ async function sendMessage() {
     if (!proceed) return;
   }
 
-  if (!state.conversationId) {
-    const conv = await api("/api/conversations", {
-      method: "POST",
-      body: JSON.stringify({ professor: state.professor, model: chosenModel }),
-    });
-    state.conversationId = conv.id;
-    state.conversationModel = conv.model;
-    await loadConversations();
-  }
+  await ensureConversation(chosenModel);
   input.value = "";
   growComposer();          // back to one line, now that it is empty
-  appendPendingMessage(text);
+  // The preview is kept: the bubble about to be added shows it until the
+  // reply arrives and the transcript is drawn again from what was saved.
+  clearPendingAttachment(true);
+  appendPendingMessage(text, attachment);
   const sendBtn = document.getElementById("send-btn");
   sendBtn.disabled = true;
   const box = document.getElementById("messages");
@@ -4047,6 +4277,7 @@ async function sendMessage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         professor: state.professor, conversation_id: state.conversationId, message: text, model,
+        attachment: attachmentForTheServer(attachment),
         temperature: state.sampling.temperature, top_p: state.sampling.top_p, max_tokens: state.sampling.max_tokens,
         system_prompt: state.sampling.system_prompt,
       }),

@@ -906,10 +906,17 @@ class TestAJobGetsAConversationToItself:
         import re
 
         script = "\n".join(re.findall(r"<script>(.*?)</script>", _rendered_chat(), re.S))
-        send = script[script.index("appendPendingMessage(text);") - 900:]
-        send = send[:send.index("appendPendingMessage(text);")]
-        assert 'api("/api/conversations"' in send
+        send = script[script.index("async function sendMessage()"):]
+        send = send[:send.index("appendPendingMessage(text, attachment);")]
+        assert "await ensureConversation(chosenModel);" in send
+        assert "beginConversationOn(" not in send
         assert "state.sampling = {" not in send
+        # Attaching a document to a blank view starts its conversation the same
+        # way, so neither path may reset what was chosen in the composer.
+        ensure = script[script.index("async function ensureConversation("):]
+        ensure = ensure[:ensure.index("\n}\n")]
+        assert 'api("/api/conversations"' in ensure
+        assert "state.sampling" not in ensure
 
     def test_the_new_conversation_starts_on_the_model_the_job_uses(self):
         """There being nothing else to go on."""
@@ -1619,3 +1626,92 @@ class TestTheResponseLengthBox:
         assert "const movingTo = state.conversationId !== id;" in opening
         assert opening.index("const movingTo") < opening.index("state.conversationId = id;")
         assert "if (movingTo) {" in opening
+
+
+class TestAttachingADocument:
+    """The + button beside the message box, and the document it leaves waiting."""
+
+    def _script(self):
+        return "\n".join(re.findall(r"<script>(.*?)</script>", _rendered_chat(), re.S))
+
+    def test_the_button_sits_beside_the_message_box(self):
+        page = _rendered_chat()
+        composer = page[page.index('<div id="composer">'):page.index('id="send-btn"')]
+        assert 'id="attach-btn"' in composer
+        assert composer.index('id="attach-btn"') < composer.index('id="input"')
+        block = composer[composer.index('id="attach-btn"'):]
+        block = block[:block.index("</button>")]
+        assert "currentColor" in block and "<svg" in block
+
+    def test_a_document_on_its_own_can_be_sent(self):
+        script = self._script()
+        send = script[script.index("async function sendMessage()"):]
+        send = send[:send.index("await ensureConversation(")]
+        assert "if (!text && !attachment) return;" in send
+
+    def test_the_document_goes_with_the_message_and_is_then_cleared(self):
+        script = self._script()
+        send = script[script.index("async function sendMessage()"):]
+        send = send[:send.index("// Server-Sent Events")]
+        assert "attachment: attachmentForTheServer(attachment)," in send
+        assert send.index("clearPendingAttachment(true);") < send.index("appendPendingMessage(text, attachment);")
+
+    def test_it_does_not_follow_you_to_another_conversation(self):
+        script = self._script()
+        opening = script[script.index("async function openConversation"):]
+        opening = opening[:opening.index("if (conv.active_job_id)")]
+        assert "if (movingTo) clearPendingAttachment();" in opening
+        begin = script[script.index("async function beginConversationOn"):]
+        begin = begin[:begin.index("\n}\n")]
+        assert "clearPendingAttachment();" in begin
+
+    def test_one_still_being_read_is_not_attached_to_the_wrong_conversation(self):
+        script = self._script()
+        change = script[script.index('getElementById("attach-input").addEventListener("change"'):]
+        change = change[:change.index("\n});\n")]
+        assert "const readingFor = state.conversationId;" in change
+        assert 'form.append("conversation_id", readingFor);' in change
+        assert "if (state.conversationId !== readingFor) {" in change
+
+    def test_a_running_job_locks_it_like_the_rest_of_the_composer(self):
+        script = self._script()
+        lock = script[script.index("function setComposerLocked("):]
+        lock = lock[:lock.index("\n}\n")]
+        assert 'getElementById("attach-btn").disabled = locked;' in lock
+
+
+class TestAttachingAPicture:
+    """The page says at once when the chosen model can't read the picture."""
+
+    def _script(self):
+        return "\n".join(re.findall(r"<script>(.*?)</script>", _rendered_chat(), re.S))
+
+    def test_choosing_a_picture_for_a_text_model_stops_before_uploading(self):
+        script = self._script()
+        change = script[script.index('getElementById("attach-input").addEventListener("change"'):]
+        change = change[:change.index("\n});\n")]
+        check = change.index("if (picture && !modelCanReadImages(chosenModel))")
+        assert check < change.index('fetch("/api/attachments"')
+
+    def test_sending_a_picture_to_a_text_model_keeps_both_where_they_are(self):
+        """The model can be changed after the picture is attached."""
+        script = self._script()
+        send = script[script.index("async function sendMessage()"):]
+        send = send[:send.index("// Server-Sent Events")]
+        check = send.index('attachment.kind === "image" && !modelCanReadImages(chosenModel)')
+        assert check < send.index('input.value = "";')
+        assert check < send.index("clearPendingAttachment(true);")
+
+    def test_only_the_kept_name_is_sent_for_a_picture(self):
+        """The preview is a blob: address only this page can read."""
+        script = self._script()
+        build = script[script.index("function attachmentForTheServer("):]
+        build = build[:build.index("\n}\n")]
+        assert "previewUrl" not in build
+        assert "stored_as: attachment.stored_as" in build
+
+    def test_a_sent_picture_is_shown_in_the_transcript(self):
+        script = self._script()
+        render = script[script.index("function renderMessages("):]
+        render = render[:render.index("\n}\n")]
+        assert "messagePictureElement(attachedPictureUrl(conv.id, a.stored_as), a.filename)" in render

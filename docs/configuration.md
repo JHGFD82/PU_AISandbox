@@ -438,7 +438,8 @@ Each conversation in the web interface has a folder of its own, under your setti
 data/conversations/<netid>/c_8f2a1c9de4b7a501/
     conversation.json     what was said, and by which model
     settings.txt          a readable note of the model, sampling settings and instructions
-    attachments/          the documents you supplied (only if you turn that on, below)
+    attachments/          pictures attached to chat messages, and the documents you
+                          supplied (those only if you turn that on, below)
     outputs/              files a translation or transcription job produced
 ```
 
@@ -460,6 +461,8 @@ keep_supplied_documents = true
 ```
 
 Two documents with the same name do not overwrite each other; the second becomes `report (2).pdf`.
+
+Pictures attached to a chat message are kept whatever this says. There is no text to read out of a picture, so the picture itself is what the model is shown — and it is shown again with every later message in the conversation, so it has to be there to show. A scanned TIFF or BMP is kept as a PNG, and a very large picture is kept at the smaller size it was sent at.
 
 ---
 

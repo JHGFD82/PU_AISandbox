@@ -67,7 +67,10 @@ def build_transcript(conversation: Any) -> str:
         body = (message.content or "").strip() or "(empty message)"
         block = f"{header}\n{body}"
         for attachment in message.attachments:
-            block += f"\n[Attached: {attachment.filename}, {attachment.char_count:,} characters]"
+            if getattr(attachment, "kind", "document") == "image":
+                block += f"\n[Attached picture: {attachment.filename}]"
+            else:
+                block += f"\n[Attached: {attachment.filename}, {attachment.char_count or 0:,} characters]"
         blocks.append(block)
 
     return "\n\n".join(blocks).strip() + "\n"

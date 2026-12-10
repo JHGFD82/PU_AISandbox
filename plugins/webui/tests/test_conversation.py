@@ -1108,3 +1108,44 @@ class TestRepliesSavedBeforeTheyCarriedTheirEndpoint:
         on before it moved to the endpoint."""
         assert self._models("my_mac:qwen3.8:27b-mlx", "gpt-4o-2024-08-06") == \
             ["gpt-4o-2024-08-06", "my_mac:qwen3.8:27b-mlx"]
+
+
+class TestPicturesSentToTheModel:
+    def _conv(self):
+        conv = Conversation(id="c_0011223344556677", title="T", created_at="t", updated_at="t",
+                            model="gpt-4o")
+        conv.messages.append(Message(
+            role="user", content="What is this?", timestamp="t",
+            api_content="[The professor attached a picture named 'seal.png'.]\n\nWhat is this?",
+            attachments=[Attachment(filename="seal.png", kind="image", stored_as="seal.png")],
+        ))
+        conv.messages.append(Message(role="assistant", content="A seal.", timestamp="t"))
+        return conv
+
+    def test_a_picture_follows_the_message_text(self):
+        sent = self._conv().api_messages(image_url=lambda name: f"data:image/png;base64,{name}")
+        parts = sent[0]["content"]
+        assert parts[0] == {"type": "text", "text": "[The professor attached a picture named "
+                                                    "'seal.png'.]\n\nWhat is this?"}
+        assert parts[1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,seal.png"}}
+        assert sent[1] == {"role": "assistant", "content": "A seal."}
+
+    def test_a_model_that_cannot_see_is_told_a_picture_was_there(self):
+        sent = self._conv().api_messages(image_url=None)
+        parts = sent[0]["content"]
+        assert all(p["type"] == "text" for p in parts)
+        assert "cannot read images" in parts[-1]["text"]
+
+    def test_a_picture_that_has_gone_is_said_to_have_gone(self):
+        sent = self._conv().api_messages(image_url=lambda name: None)
+        assert "no longer available" in sent[0]["content"][-1]["text"]
+
+    def test_messages_without_pictures_are_still_plain_text(self):
+        conv = Conversation(id="c_0011223344556677", title="T", created_at="t", updated_at="t",
+                            model="gpt-4o")
+        conv.messages.append(Message(role="user", content="Hi", timestamp="t"))
+        assert conv.api_messages(image_url=lambda name: "x") == [{"role": "user", "content": "Hi"}]
+
+    def test_a_picture_attachment_round_trips(self):
+        a = Attachment(filename="seal.tiff", kind="image", stored_as="seal.png")
+        assert Attachment(**a.to_dict()) == a

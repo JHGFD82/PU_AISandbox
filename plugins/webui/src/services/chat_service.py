@@ -61,6 +61,11 @@ class ChatService(BaseService):
         api_messages: list[dict[str, Any]] = []
         if system_prompt:
             api_messages.append({"role": get_model_system_role(self._catalog_model_name(model)), "content": system_prompt})
+        # Pictures stay in the OpenAI ``image_url`` form the conversation gives
+        # them in, for every model, Claude included: PortKey translates that
+        # form for each provider itself. Claude's own ``image`` block is
+        # dropped on the way without a word — the text arrives, the picture
+        # does not, and the model says it was sent nothing.
         api_messages.extend(messages)
         return {
             "model": model, "messages": api_messages, "max_tokens": max_tokens,
