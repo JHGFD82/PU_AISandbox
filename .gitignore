@@ -96,5 +96,9 @@ plugins/*
 !plugins/transcription/
 !plugins/webui/
 
+# Claude Code's per-machine settings and worktrees. settings.json holds this
+# machine's gateway key, so none of the folder belongs in the repo.
+.claude/
+
 # External files
 Presentation/
