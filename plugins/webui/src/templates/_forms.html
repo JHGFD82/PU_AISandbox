@@ -57,6 +57,13 @@
     border: 1px solid var(--border); border-radius: var(--radius-md);
     font-family: inherit; background: var(--input-bg); color: var(--text);
   }
+  /* A select draws its own arrow hard against the right edge. Drawing it here
+     puts the chevron a comfortable distance inside the box. */
+  select {
+    appearance: none; -webkit-appearance: none; padding-right: 2.25rem; cursor: pointer;
+    background-image: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 12 8%22%3E%3Cpath d=%22M1 1.5l5 5 5-5%22 fill=%22none%22 stroke=%22%238e8e93%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E');
+    background-repeat: no-repeat; background-position: right 0.85rem center; background-size: 0.75rem;
+  }
   label {
     display: block; font-size: var(--text-xs); color: var(--text-muted);
     margin: 0.6rem 0 0.2rem;

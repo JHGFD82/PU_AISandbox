@@ -491,7 +491,7 @@ class TestSystemPromptPerConversation:
     def test_the_box_is_offered_with_the_other_model_settings(self):
         page = self._page()
         assert 'id="sampling-system-prompt"' in page
-        assert "Instructions for this conversation" in page
+        assert "System prompt for this conversation" in page
 
     def test_the_box_grows_and_can_be_dragged_taller(self):
         """Instructions run to a paragraph; the three settings above are numbers."""
