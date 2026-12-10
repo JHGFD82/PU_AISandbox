@@ -277,6 +277,25 @@
      built-in [hidden] rule) would win, leaving the popover visible even
      when its hidden attribute is set. */
   .model-add-popover[hidden] { display: none; }
+  /* A strong line between providers, a faint one between models. */
+  #model-list .combobox-group { border-top: 1px solid color-mix(in srgb, var(--text-muted) 65%, transparent); margin-top: var(--space-1); }
+  #model-list .combobox-group:first-child { border-top: none; margin-top: 0; }
+  #model-list .model-option { display: flex; gap: 1rem; justify-content: space-between; align-items: baseline;
+    border-radius: 0; border-top: 1px solid color-mix(in srgb, var(--text-muted) 30%, transparent);
+    padding-left: 1.4rem; }
+  #model-list .combobox-group + .model-option { border-top: none; }
+  #model-list .combobox-group { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .model-legend { font-weight: 400; letter-spacing: 0; text-transform: none; font-size: var(--text-xs); }
+  .price-columns { display: flex; flex: none; white-space: nowrap; font-size: var(--text-xs); }
+  .price-col { display: flex; justify-content: flex-end; width: 17ch; }
+  .price-bar { margin: 0 0.6em; opacity: 0.6; }
+  .date-col { width: 12ch; font-style: italic; }
+  .model-legend .date-col { font-style: normal; }
+  #model-list .combobox-group { padding-right: 0.6rem; }
+  .model-option-name { overflow: hidden; text-overflow: ellipsis; }
+  .model-option-price { flex: none; color: var(--text-muted); font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums; }
+  #model-add-fill.failed { background: var(--danger-text); }
   .model-add-row input { flex: 1; min-width: 0; padding: 0.4rem; font-size: var(--text-sm); }
   .model-add-row button { padding: 0.4rem 0.6rem; font-size: var(--text-sm); flex: none; }
 
@@ -1171,10 +1190,10 @@
     </div>
     <div id="composer">
       <div class="plugin-action-wrap" id="plugin-action-wrap">
-        <button type="button" class="icon-btn plugin-action-btn" id="plugin-action-btn"
+        <button type="button" class="icon-btn neutral plugin-action-btn" id="plugin-action-btn"
                 title="Run a plugin action" aria-label="Run a plugin action">
           <!-- Puzzle piece, standing in for "installed plugin capability". -->
-          <svg viewBox="0 0 37.1875 24.1113"><path d="M11.2891 24.0625L15.5078 24.0625C16.4746 24.0625 17.0996 23.4375 17.0996 22.627C17.0996 22.1875 16.9141 21.748 16.5039 21.2891C15.9375 20.6445 15.5566 19.9414 15.5566 19.1113C15.5566 17.5293 16.6602 16.3379 18.4082 16.3379C20.166 16.3379 21.2598 17.5293 21.2598 19.1113C21.2598 19.9414 20.8887 20.6445 20.3125 21.2891C19.9023 21.748 19.7266 22.1875 19.7266 22.627C19.7266 23.4375 20.3516 24.0625 21.3086 24.0625L25.5273 24.0625C27.8711 24.0625 29.1504 22.8027 29.1504 20.498L29.1504 15.8301C29.1504 15.5957 29.3262 15.4688 29.5801 15.6445C30.3613 16.2012 31.2598 16.6895 32.4512 16.6895C34.8145 16.6895 36.8262 14.8438 36.8262 12.1191C36.8262 9.39453 34.8145 7.54883 32.4512 7.54883C31.2598 7.54883 30.3613 8.03711 29.5801 8.58398C29.3262 8.76953 29.1504 8.64258 29.1504 8.4082L29.1504 3.56445C29.1504 1.25977 27.8711 0 25.5273 0L21.3086 0C20.3516 0 19.7266 0.625 19.7266 1.43555C19.7266 1.875 19.9023 2.31445 20.3125 2.77344C20.8887 3.41797 21.2598 4.12109 21.2598 4.95117C21.2598 6.49414 20.127 7.72461 18.4082 7.72461C16.6992 7.72461 15.5566 6.49414 15.5566 4.95117C15.5566 4.12109 15.9375 3.41797 16.5039 2.77344C16.9141 2.31445 17.0996 1.875 17.0996 1.43555C17.0996 0.625 16.4746 0 15.5078 0L11.2891 0C8.94531 0 7.67578 1.25977 7.67578 3.56445L7.67578 8.4082C7.67578 8.64258 7.5 8.76953 7.24609 8.58398C6.46484 8.03711 5.56641 7.54883 4.375 7.54883C2.01172 7.54883 0 9.39453 0 12.1191C0 14.8438 2.01172 16.6895 4.375 16.6895C5.56641 16.6895 6.46484 16.2012 7.24609 15.6445C7.5 15.4688 7.67578 15.5957 7.67578 15.8301L7.67578 20.498C7.67578 22.8027 8.94531 24.0625 11.2891 24.0625ZM11.3281 22.3242C10.127 22.3242 9.4043 21.6309 9.4043 20.4199L9.4043 15.0195C9.4043 14.0527 8.7793 13.4277 7.96875 13.4277C7.5293 13.4277 7.08984 13.6133 6.63086 14.0234C5.98633 14.5996 5.2832 14.9707 4.45312 14.9707C2.91016 14.9707 1.67969 13.8379 1.67969 12.1191C1.67969 10.4004 2.91016 9.26758 4.45312 9.26758C5.2832 9.26758 5.98633 9.63867 6.63086 10.2148C7.08984 10.625 7.5293 10.8105 7.96875 10.8105C8.7793 10.8105 9.4043 10.1855 9.4043 9.21875L9.4043 3.64258C9.4043 2.43164 10.127 1.73828 11.3281 1.73828L14.5312 1.73828C15.0684 1.73828 14.9707 2.03125 14.7949 2.29492C14.2969 3.05664 13.8379 3.88672 13.8379 5.0293C13.8379 7.39258 15.6836 9.4043 18.4082 9.4043C21.1328 9.4043 22.9785 7.39258 22.9785 5.0293C22.9785 3.88672 22.5293 3.05664 22.0312 2.29492C21.8555 2.03125 21.748 1.73828 22.2949 1.73828L25.498 1.73828C26.6895 1.73828 27.4219 2.43164 27.4219 3.64258L27.4219 9.21875C27.4219 10.1855 28.0469 10.8105 28.8574 10.8105C29.2871 10.8105 29.7363 10.625 30.1953 10.2148C30.8398 9.63867 31.543 9.26758 32.373 9.26758C33.916 9.26758 35.1465 10.4004 35.1465 12.1191C35.1465 13.8379 33.916 14.9707 32.373 14.9707C31.543 14.9707 30.8398 14.5996 30.1953 14.0234C29.7363 13.6133 29.2871 13.4277 28.8574 13.4277C28.0469 13.4277 27.4219 14.0527 27.4219 15.0195L27.4219 20.4199C27.4219 21.6309 26.6895 22.3242 25.498 22.3242L22.2949 22.3242C21.748 22.3242 21.8555 22.0312 22.0312 21.7676C22.5293 21.0156 22.9785 20.1758 22.9785 19.0332C22.9785 16.6211 21.1816 14.6582 18.4082 14.6582C15.6445 14.6582 13.8379 16.6211 13.8379 19.0332C13.8379 20.1758 14.2969 21.0156 14.7949 21.7676C14.9707 22.0312 15.0684 22.3242 14.5312 22.3242Z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6H5.5a1.7 1.7 0 1 1 2 0H12V8.5a1.7 1.7 0 1 1 0 2V16H3V12a1.7 1.7 0 1 0 0-2Z"/></svg>
         </button>
         <div class="action-picker" id="action-picker" hidden></div>
       </div>
@@ -1183,7 +1202,7 @@
            a picture is sent as it is, to a model that can read images. The
            kinds of file come from the server, so this list and attachments.py
            cannot disagree. -->
-      <button type="button" class="icon-btn" id="attach-btn"
+      <button type="button" class="icon-btn neutral" id="attach-btn"
               title="Attach a document or picture" aria-label="Attach a document or picture">
         {{ icons.paperclip() }}
       </button>
@@ -1226,6 +1245,7 @@
     <!-- Only where the bill and the measurements have been reconciled: both
          figures, so the total above is never mistaken for a measured one. -->
     <div class="spend-label" id="spend-adjusted" hidden></div>
+    <div class="spend-label" id="spend-dev" hidden></div>
     <div class="spend-label" id="spend-budget"></div>
     <button type="button" class="spend-link" id="spend-adjust-btn">Adjust total</button>
     <h2>All time</h2>
@@ -1687,6 +1707,44 @@ function rememberEndpointModel(name) {
 function renderModelList() {
   const list = document.getElementById("model-list");
   list.innerHTML = "";
+// "$2.50 / $10.00": per million tokens sent, then received. Nothing for a model
+// with no price on file.
+function formatModelPrice(price) {
+  if (!price) return "";
+  const scale = 1000000 / (price.unit || 1000000);
+  const each = v => "$" + (v * scale).toFixed(2);
+  return `${each(price.input)} / ${each(price.output)}`;
+}
+
+// The two right-hand columns, price then date, at fixed widths so the divider
+// lands in the same place on every row and under the heading's legend.
+function priceColumns(priceText, dateText, extraClass) {
+  const box = document.createElement("span");
+  box.className = "price-columns " + extraClass;
+  const cost = document.createElement("span");
+  cost.className = "price-col";
+  const inner = document.createElement("span");
+  inner.textContent = priceText;
+  cost.appendChild(inner);
+  const bar = document.createElement("span");
+  bar.className = "price-bar";
+  bar.textContent = "|";
+  const date = document.createElement("span");
+  date.className = "date-col";
+  date.textContent = dateText;
+  box.append(cost, bar, date);
+  return box;
+}
+
+// "Dec 9" for a date this year, "Dec 9, 2025" otherwise; blank if unknown.
+function formatPriceDate(iso) {
+  const d = new Date(iso || "");
+  if (isNaN(d)) return "";
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, sameYear
+    ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+}
+
 
   // Grouped by whose model it is, and within a group by name. The catalog's
   // own order was one flat run of twenty-eight, which is a lot to read when
@@ -1695,10 +1753,12 @@ function renderModelList() {
   (state.models || []).forEach(m => {
     const owner = m.owner || "Other";
     if (!groups.has(owner)) groups.set(owner, []);
+  const prices = {};
     groups.get(owner).push(m.name);
   });
   // Skip anything the catalog already has for real: once an endpoint model
   // has actually been used, the server records it properly (see
+    prices[m.name] = m.price;
   // sync_endpoint_models) and it is already in the loop above, filed under
   // the endpoint's display name. Without this check, a model reached that
   // far showed up twice — once there, and once here under its raw endpoint
@@ -1721,15 +1781,29 @@ function renderModelList() {
   [...groups.keys()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).forEach(owner => {
     const heading = document.createElement("div");
     heading.className = "combobox-group";
-    heading.textContent = owner;
+    const headingName = document.createElement("span");
+    headingName.textContent = owner;
+    heading.appendChild(headingName);
+    // The legend sits beside the provider's name; endpoint groups carry no
+    // prices, so they get none.
+    if (groups.get(owner).some(n => prices[n])) {
+      heading.appendChild(priceColumns("$ in / out per 1M tokens", "last update", "model-legend"));
+    }
     list.appendChild(heading);
     // Not re-sorted: the server already put them in reading order, and sorting
     // again here would be a second authority on it — which is how the menu and
     // the command line came to be ordered the same wrong way once before.
     groups.get(owner).forEach(name => {
         const opt = document.createElement("div");
-        opt.className = "combobox-option";
-        opt.textContent = name;
+        opt.className = "combobox-option model-option";
+        const label = document.createElement("span");
+        label.className = "model-option-name";
+        label.textContent = name;
+        opt.appendChild(label);
+        const price = formatModelPrice(prices[name]);
+        if (price) {
+          opt.appendChild(priceColumns(price, formatPriceDate(prices[name].updated), "model-option-price"));
+        }
         opt.addEventListener("click", () => choose(name));
         list.appendChild(opt);
       });
@@ -1768,7 +1842,7 @@ function resetModelAddBox() {
   p.result.className = "model-add-result";
   p.result.textContent = "";
   p.fill.style.width = "0%";
-  p.fill.classList.remove("indeterminate");
+  p.fill.classList.remove("indeterminate", "failed");
   p.confirm.disabled = false;
   p.confirm.textContent = "Add";
   p.input.disabled = false;
@@ -1834,9 +1908,11 @@ async function confirmModelAdd() {
   p.fill.classList.add("indeterminate");
 
   try {
+  p.fill.classList.remove("failed");
+  p.fill.style.width = "0%";
     await streamModelAdd(val, p);
   } catch (e) {
-    p.progress.hidden = true;
+    settleModelAddBar(p, false);
     showModelAddResult(e.message || "The model could not be added.", true);
     offerModelAddActions({ canTest: false });
   }
@@ -1848,6 +1924,16 @@ async function confirmModelAdd() {
 // Reads the stream of steps the server sends while it works.
 async function streamModelAdd(provider_model, p) {
   const resp = await fetch("/api/settings/models/stream", {
+// Stops the bar moving and leaves it showing. Full when the testing finished,
+// and where it had got to (or empty) when it did not.
+function settleModelAddBar(p, succeeded) {
+  p.progress.hidden = false;
+  p.fill.classList.remove("indeterminate");
+  p.fill.classList.toggle("failed", !succeeded);
+  if (succeeded) p.fill.style.width = "100%";
+  p.step.textContent = succeeded ? "Testing finished." : "Stopped before testing finished.";
+}
+
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider_model, professor: state.professor }),
@@ -1885,7 +1971,9 @@ async function streamModelAdd(provider_model, p) {
     }
   }
 
-  p.progress.hidden = true;
+  // The bar stays up whichever way it ended: a failure that made it vanish
+  // looked like nothing had been tried at all.
+  settleModelAddBar(p, !!finished && finished.type !== "error");
   if (!finished) throw new Error("The model could not be added: nothing came back.");
   if (finished.type === "error") {
     modelAddSubject = null;
@@ -1955,16 +2043,17 @@ async function retryModelTest() {
   p.fill.classList.add("indeterminate");
   p.step.textContent = "Testing…";
   try {
+  p.fill.classList.remove("failed");
     const data = await api(`/api/settings/models/${encodeURIComponent(modelAddSubject)}/test`, {
       method: "POST", body: JSON.stringify({ professor: state.professor }),
     });
-    p.progress.hidden = true;
+    settleModelAddBar(p, false);
     showModelAddResult(`${modelAddSubject} was tested.`, false,
                        describeModelCapabilities(data.capabilities || {}));
     await loadModels();
     applySamplingVisibility();
   } catch (e) {
-    p.progress.hidden = true;
+    settleModelAddBar(p, true);
     showModelAddResult(e.message || "The model could not be tested.", true);
   }
   offerModelAddActions({ canTest: true });
@@ -3739,8 +3828,16 @@ function renderConversationList() {
 
 async function loadUsage() {
   const data = await api("/api/usage?professor=" + encodeURIComponent(state.professor));
-  document.getElementById("spend-month").textContent = fmtMoney(data.month.total_cost);
-  document.getElementById("spend-alltime").textContent = fmtMoney(data.all_time.total_cost);
+  // Claude Code spend from the developer's own ledger, present only on a
+  // machine that keeps one. Added to the totals so they show the whole bill.
+  const dev = data.development;
+  document.getElementById("spend-month").textContent =
+    fmtMoney(data.month.total_cost + (dev ? dev.month : 0));
+  document.getElementById("spend-alltime").textContent =
+    fmtMoney(data.all_time.total_cost + (dev ? dev.all_time : 0));
+  const devNote = document.getElementById("spend-dev");
+  devNote.hidden = !dev;
+  if (dev) devNote.textContent = `includes ${fmtMoney(dev.month)} of Claude Code development`;
   document.getElementById("spend-budget").textContent =
     data.budget.monthly_limit ? `of ${fmtMoney(data.budget.monthly_limit)} budget (${data.budget.usage_percentage.toFixed(0)}%)` : "";
   const unreadable = document.getElementById("spend-unreadable");

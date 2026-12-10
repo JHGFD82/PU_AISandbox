@@ -87,6 +87,7 @@ from src.settings import (
     WEBUI_SESSION_COOKIE_NAME,
     is_on,
 )
+from src.paths import PACKAGE_ROOT
 from src.tracking.token_tracker import TokenTracker
 
 auth = sys.modules["_pu_webui_auth"]
@@ -237,6 +238,50 @@ _SETTINGS_ORDER_REPEAT = [
     "update", "folder", "preferences", "shared", "endpoints", "models",
     "professors", "webui",
 ]
+
+
+def _development_spend() -> dict | None:
+    """What building this software with Claude Code has cost, if it is being counted.
+
+    Whoever develops the sandbox may keep a running record of their own Claude
+    Code use in ``.claude/hooks/token_ledger.py`` (a private folder that is not
+    part of what is shared). When that record is there, its dollars are added
+    to the spending figures so they show the whole bill. Everyone else has no
+    such file, and gets None.
+
+    Returns:
+        ``{"month": dollars, "all_time": dollars}``, or None when there is no
+        record or it cannot be read — the figures then stay as they were.
+    """
+    script = PACKAGE_ROOT / ".claude" / "hooks" / "token_ledger.py"
+    if not script.is_file():
+        return None
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_pu_token_ledger", script)
+        if spec is None or spec.loader is None:
+            return None
+        ledger = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ledger)
+        prices_file = ledger.PRICES_FILE
+        prices = json.loads(prices_file.read_text()) if prices_file.exists() else {}
+        this_month = datetime.now().strftime("%Y-%m")
+        month = total = 0.0
+        for path in ledger.LEDGER_DIR.glob("*.jsonl"):
+            for line in path.open():
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                dollars = ledger.cost(row, prices)
+                total += dollars
+                if ledger.local_day(row.get("time")).startswith(this_month):
+                    month += dollars
+        return {"month": round(month, 4), "all_time": round(total, 4)}
+    except Exception:
+        logging.getLogger(__name__).warning("Could not read the development token ledger", exc_info=True)
+        return None
 
 
 class ActiveProfessorBody(BaseModel):
@@ -1807,6 +1852,24 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             {
                 "name": m,
                 "supports_vision": model_supports_vision(m),
+    def _listed_price(model: str) -> dict | None:
+        """The catalog's input/output price for a model, or None if it has none.
+
+        Looked up directly rather than through get_model_pricing(), which would
+        quietly answer with a stand-in model's price for an unlisted one.
+        """
+        try:
+            from src.models.catalog import get_pricing_unit, load_model_catalog
+
+            entry = load_model_catalog()["models"].get(model) or {}
+            if "input" not in entry or "output" not in entry:
+                return None
+            return {"input": entry["input"], "output": entry["output"],
+                    "unit": get_pricing_unit(),
+                    "updated": entry.get("last_sync")}
+        except Exception:
+            return None
+
                 # Whether this model accepts temperature/top-p at all — some
                 # reasoning models refuse them entirely (see
                 # model_accepts_sampling_params's docstring). The front end
@@ -1842,6 +1905,10 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         except ValueError:
             # No vision-capable model in the catalog at all. Better to open on
             # something than to refuse to render the picker.
+                # What it costs per million words-ish (tokens) in and out, shown
+                # at the right of the picker. None for a model with no price on
+                # file, such as one on an endpoint of the person's own.
+                "price": _listed_price(m),
             default = names[0] if names else None
         return {"models": models, "default": default}
 
@@ -1878,6 +1945,7 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             "model_usage": tracker.usage_data.get("model_usage", {}),
             # Alternate services, each on its own, carrying tokens and no money.
             # Kept out of the figures above on purpose: those are what the
+            "development": _development_spend(),
             # university is billed for and what the budget is measured against.
             # Usually empty — only someone using an endpoint of their own from
             # the command line has anything here.

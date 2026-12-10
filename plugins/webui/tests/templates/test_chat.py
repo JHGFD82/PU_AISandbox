@@ -249,7 +249,8 @@ class TestTheSuppliedButtonIcons:
         # button is a drawn paperclip, so that it is not mistaken for the plus
         # that adds a model.
         awaiting_artwork = {"sidebar-toggle-btn", "conv-bar-folder",
-                            "conv-bar-download-btn", "conv-filter", "attach-btn"}
+                            "conv-bar-download-btn", "conv-filter", "attach-btn",
+                            "plugin-action-btn"}
         for m in re.finditer(r'<button\b[^>]*id="([^"]+)"[^>]*>(.*?)</button>', page, re.S):
             block = m.group(2)
             if "<svg" not in block or m.group(1) in awaiting_artwork:
