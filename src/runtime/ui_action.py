@@ -111,6 +111,12 @@ class UiField:
                     back to the file. Like ``allow_folder`` this *adds* a
                     mode rather than replacing one, and is ignored for every
                     other kind.
+        default: The value the field starts with when the form opens —
+                 typically read from the person's settings (so a number they
+                 put in ``preferences.toml`` shows up here). Text for a
+                 ``'text'`` field, one of the ``choices`` values for a
+                 ``'select'``, ``True``/``False`` for a ``'checkbox'``. ``None``
+                 leaves the field empty (or unticked).
     """
 
     name: str
@@ -121,6 +127,7 @@ class UiField:
     group: Optional[str] = None
     allow_folder: bool = False
     allow_text: bool = False
+    default: Optional[Any] = None
 
 
 @dataclass

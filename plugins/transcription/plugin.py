@@ -714,6 +714,7 @@ ui_action = UiAction(
         UiField(
             name="workers", label="Parallel workers (1 = also shows each image's text as it's transcribed)",
             kind="text", required=False, group="Performance",
+            default=str(DEFAULT_PARALLEL_WORKERS),
         ),
         UiField(name="notes", label="Notes for the model", kind="text", required=False, group="Notes"),
         notes_target_field(),

@@ -328,7 +328,8 @@ ui_action = UiAction(
     command="citations",
     fields=[
         UiField(name="file", label="Word document with Zotero citations", kind="file"),
-        UiField(name="style", label="Citation standard", kind="select", choices=_style_choices()),
+        UiField(name="style", label="Citation standard", kind="select", choices=_style_choices(),
+                default=CITATIONS_STYLE),
     ],
     progress_verb="Writing footnotes",
 )

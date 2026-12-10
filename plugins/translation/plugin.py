@@ -218,7 +218,7 @@ from src.runtime.ui_action import (  # noqa: E402
     field_text, notes_target_field,
 )
 from src.services.constants import DEFAULT_PARALLEL_WORKERS       # noqa: E402
-from src.settings import DEFAULT_PAGE_SIZE                        # noqa: E402
+from src.settings import DEFAULT_FONT_SIZE, DEFAULT_PAGE_SIZE  # noqa: E402
 
 # Register this plugin's source language into the shared language registry.
 register_language('en', 'English')
@@ -1186,7 +1186,7 @@ ui_action = UiAction(
                 {"value": "txt", "label": "Plain text (.txt)"},
                 {"value": "md", "label": "Markdown (.md)"},
             ],
-            group="Output",
+            group="Output", default="same",
         ),
         UiField(
             name="preserve_tables", label="Preserve tables (format tabular data as tables)",
@@ -1205,12 +1205,13 @@ ui_action = UiAction(
             kind="text", required=False, group="Output",
         ),
         UiField(
-            name="font_size", label="Body font size in points (default 9)",
-            kind="text", required=False, group="Output",
+            name="font_size", label="Body font size in points",
+            kind="text", required=False, group="Output", default=str(DEFAULT_FONT_SIZE),
         ),
         UiField(
             name="workers", label="Parallel workers (1 = also shows each page's text as it's translated)",
             kind="text", required=False, group="Performance",
+            default=str(DEFAULT_PARALLEL_WORKERS),
         ),
         UiField(name="notes", label="Notes for the model", kind="text", required=False, group="Notes"),
         notes_target_field(),
