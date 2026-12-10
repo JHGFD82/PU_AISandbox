@@ -416,6 +416,30 @@ def has_the_web_interface(sandbox):
         quiet.close()
 
 
+def why_the_web_interface_will_not_start(sandbox):
+    """Say what the sandbox reported when asked for its web interface and could not give it.
+
+    Asked the same question as ``has_the_web_interface`` and keeps the answer
+    instead of discarding it, because the usual cause is not a missing folder
+    but something the person can fix: a settings file with a mistake in it.
+
+    Args:
+        sandbox: The path to main.py.
+
+    Returns:
+        The last line the sandbox printed (the one that names what is wrong),
+        or an empty string if it printed nothing or could not be asked.
+    """
+    try:
+        done = subprocess.run([venv_python(), sandbox, "webui", "--help"],
+                              cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              universal_newlines=True, **WINDOWLESS)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    lines = [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
+    return lines[-1][:500] if lines else ""
+
+
 def finish_without_the_web_interface(sandbox):
     """Set the sandbox up in this window, for a copy that has no web interface.
 

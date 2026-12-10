@@ -645,6 +645,27 @@ class TestAskingWhetherTheWebInterfaceIsThere:
         assert start.has_the_web_interface("/sandbox/main.py") is False
 
 
+class TestWhyTheWebInterfaceWillNotStart:
+    def _ran(self, start, monkeypatch, output):
+        class Done:
+            stdout = output
+        monkeypatch.setattr(start.subprocess, "run", lambda command, **k: Done())
+
+    def test_the_last_line_the_sandbox_printed_is_the_reason(self, start, monkeypatch):
+        self._ran(start, monkeypatch, "Traceback (most recent call last):\n  File x\nValueError: prefs.toml could not be read\n")
+        assert start.why_the_web_interface_will_not_start("/s/main.py") == "ValueError: prefs.toml could not be read"
+
+    def test_silence_gives_no_reason(self, start, monkeypatch):
+        self._ran(start, monkeypatch, "\n")
+        assert start.why_the_web_interface_will_not_start("/s/main.py") == ""
+
+    def test_a_sandbox_that_cannot_be_run_gives_no_reason(self, start, monkeypatch):
+        def broken(command, **k):
+            raise OSError("cannot run")
+        monkeypatch.setattr(start.subprocess, "run", broken)
+        assert start.why_the_web_interface_will_not_start("/s/main.py") == ""
+
+
 class TestMainStoppingEarly:
     @pytest.fixture
     def said(self, start, monkeypatch):

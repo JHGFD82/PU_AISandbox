@@ -819,11 +819,17 @@ def run_hidden():
                 use_port(port)
 
     if not START.has_the_web_interface(SANDBOX):
+        # This file lives in the web interface's own folder, so the folder is
+        # there: what is wrong is that the sandbox cannot load it, and the
+        # sandbox says why.
+        reason = START.why_the_web_interface_will_not_start(SANDBOX)
         return problem(
-            "The web interface isn't installed in this copy.",
-            "Everything else still works from a terminal window: "
-            "`python main.py --help`. To put the web interface back, restore "
-            "the plugins/webui folder.")
+            "The web interface couldn't start.",
+            (reason + " " if reason else "")
+            + "Everything else still works from a terminal window: "
+            "`python main.py --help`. If a settings file is named above, fix "
+            "that line (or move the file aside), then double-click the icon "
+            "again.")
 
     code = run_the_web_interface(page, os.environ,
                                  needs_setup=not START.is_set_up(SANDBOX),

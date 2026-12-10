@@ -64,8 +64,18 @@ def _merge_layer(base: dict, layer_path: Path) -> None:
     doesn't mention a section, or a key within one, leaves whatever's
     already in *base* for that key untouched.
     """
-    with layer_path.open("rb") as _f:
-        layer = tomllib.load(_f)
+    try:
+        with layer_path.open("rb") as _f:
+            layer = tomllib.load(_f)
+    except tomllib.TOMLDecodeError as error:
+        # Name the file: without it the message is a line number in a file the
+        # person has no reason to think of as the one that is wrong.
+        raise ValueError(
+            f"{layer_path} could not be read ({error}). Open that file and look "
+            "at the line named: a setting written twice, or one with no "
+            "[section] heading above it that has been left un-commented, are "
+            "the usual causes."
+        ) from None
     for section, values in layer.items():
         if section in base and isinstance(base[section], dict) and isinstance(values, dict):
             base[section].update(values)

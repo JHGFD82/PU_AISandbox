@@ -23,6 +23,14 @@ from src.settings import _merge_layer
 
 class TestMergeLayer:
 
+    def test_a_file_with_a_mistake_is_named_in_the_error(self, tmp_path):
+        layer_path = tmp_path / "preferences.toml"
+        layer_path.write_text('[prompt]\nmax_tokens = "max"\nmax_tokens = "max"\n')
+        with pytest.raises(ValueError) as caught:
+            _merge_layer({}, layer_path)
+        assert str(layer_path) in str(caught.value)
+        assert "line 3" in str(caught.value)
+
     def test_new_section_added(self, tmp_path):
         base = {"prompt": {"temperature": 0.7}}
         layer_path = tmp_path / "layer.toml"
