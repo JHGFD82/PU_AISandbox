@@ -24,7 +24,7 @@
   }
 
   /* Anything that changes colour with the theme, eased rather than snapped. */
-  body, #topbar, .card, input, select, .badge, button.secondary, button.danger {
+  body, #topbar, .card, input, select, textarea, .badge, button.secondary, button.danger {
     transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   }
 
@@ -52,7 +52,7 @@
   button.danger:hover { background: var(--danger-hover-bg); }
 
   /* ── Fields ───────────────────────────────────────────────────────────── */
-  input[type=text], input[type=password], select {
+  input[type=text], input[type=password], select, textarea {
     width: 100%; padding: 0.5rem; font-size: var(--text-md);
     border: 1px solid var(--border); border-radius: var(--radius-md);
     font-family: inherit; background-color: var(--input-bg); color: var(--text);

@@ -35,6 +35,19 @@ function readableError(err) {
 // so is written here. window.top, not window, because the settings page is also
 // shown inside the chat page's settings panel, and the whole window should say
 // it — not a panel inside a chat page that no longer works.
+// Restart the sandbox so saved preferences take effect, then wait for it to
+// come back. `say` shows progress or a refusal (e.g. a job still running).
+async function restartTheSandbox(say) {
+  say("Restarting the sandbox…");
+  try {
+    const res = await fetch("/api/restart", { method: "POST" });
+    if (!res.ok) { say(readableError(new Error(await res.text()))); return; }
+  } catch (e) {
+    say(readableError(e)); return;
+  }
+  waitForTheSandboxToComeBack(say);
+}
+
 async function quitTheSandbox() {
   let response = null;
   try {

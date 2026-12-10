@@ -91,6 +91,11 @@ class TestWhereAValueComesFrom:
         found = _setting(_inventory(world, shared), "widgets", "workers")
         assert (found["source"], found["value"], found["shared"]) == ("preference", 9, 4)
 
+    def test_a_line_that_repeats_the_default_is_not_the_persons_choice(self, world):
+        world[2].write_text("[widgets]\nworkers = 2\n")
+        setting = _setting(_inventory(world), "widgets", "workers")
+        assert setting["source"] == "default" and setting["preference"] is None
+
     def test_a_commented_offer_is_not_a_decision(self, world):
         world[2].write_text("[widgets]\n# workers = 7\n")
         assert _setting(_inventory(world), "widgets", "workers")["source"] == "default"
@@ -102,6 +107,10 @@ class TestWhatIsAcceptable:
     ])
     def test_a_response_length_is_a_number_or_max(self, proposed, written):
         assert check_value("max_tokens", 4000, proposed) == written
+
+    @pytest.mark.parametrize("typed", ['"max"', "\u201cmax\u201d", "'max'"])
+    def test_quotes_around_max_are_forgiven(self, typed):
+        assert check_value("max_tokens", 4000, typed) == '"max"'
 
     @pytest.mark.parametrize("proposed", ["", "lots", "0", "-5", "2.5", True])
     def test_anything_else_for_a_response_length_is_refused(self, proposed):

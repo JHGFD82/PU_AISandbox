@@ -102,12 +102,21 @@
   .pref .edit textarea { font-family: var(--font-mono); }
   .pref .status { font-size: var(--text-xs); margin: 0.3rem 0 0; color: var(--text-muted); }
   .pref .status.bad { color: var(--danger-text); }
+  .pref-group > .pref-body { margin-left: var(--space-4); padding-left: var(--space-3); border-left: 2px solid var(--border); }
+  .pref-group > summary { font-size: var(--text-lg); font-weight: 600; }
+  /* Where a value comes from. Told apart by shape and border as well as
+     colour, so it reads the same without telling colours apart. */
+  .badge.src { border: 1.5px solid var(--text-muted); background: transparent; color: var(--text); }
+  .badge.src-preference { background: var(--badge-set-bg); color: var(--badge-set-text); border-style: solid; border-color: var(--badge-set-text); font-weight: 600; }
+  .badge.src-shared { border-style: dashed; }
+  .badge.src-default { border-style: dotted; color: var(--text-muted); }
 </style>
 </head>
 <body>
   <div id="topbar" hidden>
     <h1>Settings</h1>
     <a href="#" id="back-link" style="display:none">&larr; Back to chat</a>
+    <button class="secondary" id="restart-btn" hidden>Restart to apply changes</button>
     <button class="secondary" id="quit-btn">Quit</button>
   </div>
 
@@ -297,8 +306,7 @@
 
     <div class="card" id="section-preferences" data-section="preferences" data-tab="preferences">
       <h2>Preferences</h2>
-      <p class="hint">Your own adjustments to how the sandbox behaves: which models it tries first, how long it waits between attempts, the size of the text in documents it writes. Each setting shows what it is set to now and where that comes from. A value you save here is kept in your preferences file and applies to you alone; <strong>Use the default</strong> removes it again.</p>
-      <p class="hint"><strong>Changes apply the next time the sandbox is restarted</strong> &mdash; use Quit above, then start it again. The two choices under Web interface about what each conversation keeps take effect straight away.</p>
+      <p class="hint">Change the behavior of the Sandbox and installed plugins. All changes require a restart in order for changes to take effect. Each setting shows where its current value comes from; <strong>Use the default</strong> removes your own value again. The two choices under Web interface about what each conversation keeps take effect straight away.</p>
       <p class="form-error" id="preferences-problem" hidden></p>
       <p class="hint" id="preferences-loading">Looking&hellip;</p>
       <div id="preferences-list"></div>
@@ -985,9 +993,9 @@ function make(tag, text, className) {
 
 // Where a setting's current value comes from, in the words used elsewhere.
 const PREFERENCE_SOURCES = {
-  preference: ["your preference", "set"],
-  shared: ["set by your group", "can"],
-  default: ["default", "unset"],
+  preference: ["\u25CF your preference", "src src-preference"],
+  shared: ["\u25C6 your group's setting", "src src-shared"],
+  default: ["\u25CB default", "src src-default"],
 };
 
 function preferenceField(setting) {
@@ -1025,10 +1033,17 @@ function preferenceRow(setting) {
   name.appendChild(make("code", setting.key));
   const [label, tone] = PREFERENCE_SOURCES[setting.source];
   const tag = make("span", label, "badge " + tone);
+  tag.title = "Where this value comes from";
   tag.style.marginLeft = "0.5rem";
   name.appendChild(tag);
   row.appendChild(name);
-  if (setting.explanation) row.appendChild(make("div", setting.explanation, "sub"));
+  if (setting.explanation) {
+    row.appendChild(make("div", setting.kind === "max_tokens"
+      ? setting.explanation.replace(/["\u201c\u201d]max["\u201c\u201d]/g, "max") : setting.explanation, "sub"));
+  }
+  if (setting.kind === "max_tokens") {
+    row.appendChild(make("div", "Enter a whole number, or the word max (without quotes).", "sub"));
+  }
 
   if (setting.source === "shared") {
     row.appendChild(make("div",
@@ -1056,6 +1071,18 @@ function preferenceRow(setting) {
     section: setting.section, key: setting.key,
     value: setting.kind === "yes_no" ? field.value === "on" : field.value,
   }));
+  save.disabled = true;
+  const unchanged = () => {
+    if (setting.kind === "yes_no") return (field.value === "on") === setting.value;
+    if (setting.kind === "list") {
+      const parts = field.value.split(/[\n,]/).map(x => x.trim()).filter(Boolean);
+      return parts.join("\n") === setting.value.join("\n");
+    }
+    return field.value.trim() === plainValue(setting.value);
+  };
+  const refresh = () => { save.disabled = unchanged(); };
+  field.addEventListener("input", refresh);
+  field.addEventListener("change", refresh);
   edit.appendChild(save);
   if (setting.preference !== null) {
     const reset = make("button",
@@ -1086,11 +1113,23 @@ async function changePreference(method, setting, row, status, body) {
     const replacement = preferenceRow(fresh);
     row.replaceWith(replacement);
     const note = replacement.querySelector(".status");
-    if (note) note.textContent = "Saved. Applies the next time the sandbox is restarted.";
+    if (note) note.textContent = method === "DELETE"
+      ? "Removed. Applies after the sandbox restarts." : "Saved. Applies after the sandbox restarts.";
+    offerRestart();
   } catch (e) {
     status.className = "status bad";
     status.textContent = readableError(e);
   }
+}
+
+// After a preference changes, put a restart button where it is easy to find:
+// beside Quit on this page, or beside the close button when shown in the panel.
+function offerRestart() {
+  const say = text => alert(text);
+  const own = document.getElementById("restart-btn");
+  own.hidden = false;
+  own.onclick = () => restartTheSandbox(text => { own.textContent = text; });
+  if (embeddedInModal && window.parent.showRestartButton) window.parent.showRestartButton(say);
 }
 
 function renderPreferences(data) {
@@ -1110,11 +1149,23 @@ function renderPreferences(data) {
     });
     const summary = make("summary", group.section);
     summary.appendChild(make("span", "from " + group.sources.join(", "), "sub"));
+    // Which part of the sandbox the settings belong to: the sandbox itself,
+    // or a plugin by name.
+    summary.querySelector(".sub").remove();
+    for (const source of group.sources) {
+      const name = source === "the sandbox itself" ? "Sandbox"
+        : source.replace(/^the /, "").replace(/ plugin$/, "");
+      const tag = make("span", name, "badge unset");
+      tag.style.marginLeft = "0.5rem";
+      summary.appendChild(tag);
+    }
     details.appendChild(summary);
+    const body = make("div", undefined, "pref-body");
     for (const setting of group.settings) {
       setting.section = group.section;
-      details.appendChild(preferenceRow(setting));
+      body.appendChild(preferenceRow(setting));
     }
+    details.appendChild(body);
     list.appendChild(details);
   }
 }

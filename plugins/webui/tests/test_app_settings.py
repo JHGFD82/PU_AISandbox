@@ -835,7 +835,7 @@ class TestPreferencesForm:
     def test_the_page_has_the_tab_and_says_when_changes_apply(self):
         source = (Path(__file__).parent.parent / "src" / "templates" / "settings.html").read_text()
         assert 'id="tab-preferences"' in source and 'id="section-preferences"' in source
-        assert "next time the sandbox is restarted" in source
+        assert "require a restart" in source
 
 
 class TestTheWebFirstRunExplainsItself:

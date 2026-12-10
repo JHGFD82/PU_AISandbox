@@ -1301,6 +1301,19 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         stopping.stop_soon(app)
         return JSONResponse({"ok": True})
 
+    @app.post("/api/restart")
+    def api_restart(request: Request):
+        """Restart the sandbox, from the button offered after a preference is saved.
+
+        A restart is what makes a changed preference take effect. Refused while
+        something is being worked on, because that work lives only in memory
+        and a restart would throw it away.
+        """
+        _require_unlocked(request)
+        _close_for_a_restart()
+        _restart_soon(_RESTART_AFTER_AN_INSTALL_SECONDS)
+        return {"restarting": True}
+
     @app.get("/api/professors")
     async def api_professors(request: Request):
         _require_unlocked(request)

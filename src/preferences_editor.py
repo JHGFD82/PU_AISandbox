@@ -120,6 +120,10 @@ def check_value(key: str, default: Any, proposed: Any) -> str:
         raise ValueError("This one is either on or off.")
 
     if kind == MAX_TOKENS:
+        if isinstance(proposed, str):
+            # Quotes are part of how a settings file spells the word, not of
+            # the word; someone typing them (straight or curly) means "max".
+            proposed = proposed.strip().strip("\"'“”‘’").strip()
         try:
             checked = read_max_tokens(proposed)
         except ValueError as error:
@@ -244,8 +248,14 @@ def preference_inventory(
             source, value = "default", default
             if setting["chosen"]:
                 source, value = "shared", group
-            if own is not None:
+            # A line in the file that says what the layer beneath already says
+            # (the file may have been started from a template that spells out
+            # the defaults) changes nothing, so it isn't presented as the
+            # person's own choice.
+            if own is not None and own != value:
                 source, value = "preference", own
+            else:
+                own = None
             described.append({
                 "key": key,
                 "explanation": setting["explanation"],

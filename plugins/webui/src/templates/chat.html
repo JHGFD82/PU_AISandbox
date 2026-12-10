@@ -1299,9 +1299,12 @@
     <div class="modal-panel">
       <div class="modal-header">
         <h2 style="margin:0; text-transform:none; font-size:var(--text-lg); letter-spacing:normal;">Settings</h2>
+        <span class="modal-header-actions">
+        <button type="button" class="secondary" id="settings-restart-btn" hidden>Restart to apply changes</button>
         <button type="button" class="icon-btn" id="settings-modal-close" title="Close" aria-label="Close settings">
           {{ icons.plus("icon-as-cross") }}
         </button>
+        </span>
       </div>
       <iframe id="settings-iframe" title="Settings"></iframe>
     </div>
@@ -4888,11 +4891,19 @@ function openSettingsModal(goTo) {
   // The settings page reads it and chooses the tab and the card, so the two
   // ways in here can both arrive somewhere useful.
   iframe.src = "/settings" + (typeof goTo === "string" ? goTo : "");
+  document.getElementById("settings-restart-btn").hidden = true;
   backdrop.hidden = false;
   // Set src and un-hide first, then add the class on the next frame so the
   // opacity/transform transition actually plays instead of jumping straight
   // to its end state.
   requestAnimationFrame(() => backdrop.classList.add("open"));
+}
+
+// Called by the settings page once a preference has been saved.
+function showRestartButton(say) {
+  const btn = document.getElementById("settings-restart-btn");
+  btn.hidden = false;
+  btn.onclick = () => restartTheSandbox(text => { btn.textContent = text; });
 }
 
 function closeSettingsModal() {
