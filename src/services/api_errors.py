@@ -6,7 +6,7 @@ import re
 from enum import Enum
 from typing import Optional
 
-from ..errors import CLIError
+from ..errors import CLIError, InvalidAPIKeyError
 from ..models import (
     is_model_access_error,
     is_sampling_param_deprecated_error,
@@ -227,9 +227,19 @@ def handle_api_errors(error: Exception, model: str) -> None:
     if "invalid_request" in msg:
         logging.error(f"Invalid request: {error}")
         raise CLIError(f"Invalid request: {error}") from error
-    if "authentication" in msg or "unauthorized" in msg:
+    if (
+        "authentication" in msg
+        or "unauthorized" in msg
+        or "invalid api key" in msg
+        or "incorrect api key" in msg
+        or "invalid_api_key" in msg
+        or "401" in msg
+    ):
         logging.error(f"Authentication error: {error}")
-        raise CLIError(f"Authentication error: {error}") from error
+        raise InvalidAPIKeyError(
+            "The AI service did not accept your API key. Check that the key in "
+            "your settings is correct, or ask for a new one."
+        ) from error
 
 
 def classify_api_error(error: Exception, model: str) -> APISignal:

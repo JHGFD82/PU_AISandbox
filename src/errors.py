@@ -13,3 +13,13 @@ class CLIError(Exception):
     for the person running the command rather than for a developer reading a
     traceback.
     """
+
+
+class InvalidAPIKeyError(CLIError):
+    """Signals that the AI service rejected the professor's API key.
+
+    A kind of ``CLIError`` so everything that already shows a ``CLIError`` to
+    the person keeps working. It is separate so that the web interface can
+    swap in instructions for fixing the key on its Settings page, while the
+    command line shows the plain message below.
+    """

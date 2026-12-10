@@ -41,6 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
+from src.errors import InvalidAPIKeyError
 from src.paths import CONVERSATIONS_DIRNAME, data_root
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,29 @@ def _conversations_dir_for(professor: str) -> Path:
     if replaced is not None:
         return Path(replaced) / professor
     return conversation.conversations_dir_for(professor)
+
+
+WRONG_API_KEY_MESSAGE = (
+    "The AI service did not accept your API key, so it can't answer.\n\n"
+    "To fix this:\n"
+    "1. Check your email for a message from OIT with a new API key. If you "
+    "didn't receive one, ask OIT to send you a new key.\n"
+    "2. Click the gear icon (Settings) at the top of this page.\n"
+    "3. Find your name under the people list, open \"Manage keys\", and paste "
+    "the new key into \"Replace primary key\".\n"
+    "4. Save, close Settings, and send your message again."
+)
+
+
+def user_facing_error_text(error: Exception) -> str:
+    """Return the text to show a person for a failed request, in web-interface terms.
+
+    A rejected API key gets step-by-step instructions for replacing it in
+    Settings; any other error keeps its own message.
+    """
+    if isinstance(error, InvalidAPIKeyError):
+        return WRONG_API_KEY_MESSAGE
+    return str(error)
 
 
 def new_job_id() -> str:
@@ -745,9 +769,10 @@ def _carry_out_job(
         # kept — see discard_output_dir_if_empty().
         discard_output_dir_if_empty(output_dir)
         discard_scratch_dir(fields)
-        job_store.set_status(job.id, "error", error=str(e))
+        job_store.set_status(job.id, "error", error=user_facing_error_text(e))
         _tell_conversation(
-            conversation_store, job, f"The {job.action_id} job failed: {e}",
+            conversation_store, job,
+            f"The {job.action_id} job failed: {user_facing_error_text(e)}",
             "job_error", release=True,
         )
         return

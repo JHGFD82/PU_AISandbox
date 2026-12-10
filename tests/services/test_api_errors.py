@@ -205,12 +205,12 @@ class TestHandleApiErrors:
 
     def test_authentication_error_raises(self):
         with self._no_access():
-            with pytest.raises(Exception, match="Authentication error"):
+            with pytest.raises(Exception, match="did not accept your API key"):
                 handle_api_errors(Exception("authentication failed"), "gpt-4o")
 
     def test_unauthorized_raises(self):
         with self._no_access():
-            with pytest.raises(Exception, match="Authentication error"):
+            with pytest.raises(Exception, match="did not accept your API key"):
                 handle_api_errors(Exception("unauthorized access"), "gpt-4o")
 
     def test_unknown_error_returns_silently(self):
@@ -282,7 +282,7 @@ class TestClassifyApiError:
 
     def test_authentication_raises(self):
         with self._no_access():
-            with pytest.raises(Exception, match="Authentication error"):
+            with pytest.raises(Exception, match="did not accept your API key"):
                 classify_api_error(Exception("authentication failed"), "gpt-4o")
 
     def test_unrecognised_error_raises_generic(self):

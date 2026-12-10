@@ -1060,7 +1060,7 @@ def _chat_error_message(error: Exception) -> str:
     """
     if isinstance(error, CLIError):
         logging.warning("Chat turn failed with a user-facing error: %s", error)
-        return str(error)
+        return jobs.user_facing_error_text(error)
 
     reference = uuid.uuid4().hex[:8]
     logging.exception("Chat turn failed unexpectedly [ref %s]", reference)
