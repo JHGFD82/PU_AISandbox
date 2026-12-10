@@ -103,7 +103,7 @@
   .section-header h2 { margin: 0; }
   select, input[type=text], textarea {
     width: 100%; padding: 0.45rem; font-size: var(--text-md); border: 1px solid var(--border);
-    border-radius: var(--radius-md); background: var(--input-bg); color: var(--text); font-family: inherit;
+    border-radius: var(--radius-md); background-color: var(--input-bg); color: var(--text); font-family: inherit;
   }
   .conv-item { display: flex; align-items: center; gap: 0.2rem; padding: 0.3rem 0.2rem 0.3rem 0.5rem;
                border-radius: var(--radius-md); cursor: pointer; font-size: var(--text-md); margin-bottom: 0.2rem;
@@ -841,30 +841,20 @@
   }
   .job-group > .job-field-group-label { margin: 0 0 var(--space-3); }
   .job-group .job-field { margin-bottom: var(--space-3); }
-  /* A six-pixel channel with a rule down each side and a grip in the middle,
-     inside eight pixels of padding either side that the pointer actually has
-     to hit, since a 6px target is one nobody hits on the first go. */
+  /* A single one-pixel rule between the two columns, inside eight pixels of
+     padding either side that the pointer actually has to hit, since a
+     1px target is one nobody hits on the first go. It turns orange when the
+     pointer is over it or while it is being dragged. */
   .job-splitter {
-    flex: none; width: 6px; cursor: col-resize; position: relative;
-    background: var(--hover-bg); background-clip: padding-box;
+    flex: none; width: 1px; cursor: col-resize; position: relative;
+    background: var(--border); background-clip: padding-box;
     border-left: 8px solid transparent; border-right: 8px solid transparent;
     margin: 0 -8px; z-index: 1; touch-action: none;
   }
-  .job-splitter::before {
-    content: ""; position: absolute; inset: 0;
-    border-left: 1px solid var(--border); border-right: 1px solid var(--border);
-  }
-  .job-splitter::after {
-    content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 36px;
-    transform: translate(-50%, -50%); border-radius: var(--radius-pill); background: var(--text-muted);
-    opacity: 0.6;
-  }
-  .job-splitter:hover::after, .job-splitter:focus-visible::after { background: var(--on-orange); opacity: 1; }
-  .job-splitter:hover, .job-splitter:focus-visible { background: var(--orange); }
+  .job-splitter:hover, .job-splitter:focus-visible { background-color: var(--orange); outline: none; }
   /* While dragging: the pointer is captured, so the rule stays lit even when
      the pointer runs ahead of it at the ends of its travel. */
-  .job-modal-panel.is-resizing .job-splitter { background: var(--orange); }
-  .job-modal-panel.is-resizing .job-splitter::after { background: var(--on-orange); opacity: 1; }
+  .job-modal-panel.is-resizing .job-splitter { background-color: var(--orange); }
   /* Text selects itself all over the page when a drag crosses it otherwise. */
   .job-modal-panel.is-resizing { user-select: none; }
   .job-field { margin-bottom: 1.15rem; }
@@ -872,6 +862,11 @@
   .max-tokens-row { display: flex; gap: var(--space-2); align-items: center; }
   .max-tokens-row :is(input, textarea) { flex: 1; min-width: 0; }
   .max-tokens-row button { padding: 0.35rem 0.6rem; font-size: var(--text-sm); flex: none; }
+  /* A star after the name of every field the job cannot run without. The
+     legend at the top of the options says what it means. */
+  .job-field.is-required > label::after { content: " *"; color: var(--danger-text); }
+  .job-options-legend { font-size: var(--text-xs); color: var(--text-muted); margin: 0 0 var(--space-3); }
+  .job-options-legend span { color: var(--danger-text); }
   .job-field label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: 0.35rem; }
   /* The file-or-folder choice: inline, and quieter than the field's own label,
      because it qualifies that label rather than competing with it. */
@@ -2766,6 +2761,12 @@ async function openJobModal(action) {
 
   const optionsBox = document.getElementById("job-options");
   optionsBox.innerHTML = "";
+  if (action.fields.some(f => f.required)) {
+    const legend = document.createElement("p");
+    legend.className = "job-options-legend";
+    legend.innerHTML = "<span>*</span> Required";
+    optionsBox.appendChild(legend);
+  }
   const lastGroup = appendFieldGroup(optionsBox, action.fields);
 
   const extBox = document.createElement("div");
@@ -3009,7 +3010,14 @@ function buildJobFieldControl(field) {
     input.rows = 2;
     input.addEventListener("input", scheduleJobPreview);
   }
-  if (field.required) input.required = true;
+  if (field.required) {
+    input.required = true;
+    wrap.classList.add("is-required");
+  }
+  // What the person's settings (or the plugin) say the field starts as.
+  if (field.default !== null && field.default !== undefined && field.kind !== "file") {
+    input.value = String(field.default);
+  }
   wrap.appendChild(input);
   return wrap;
 }

@@ -169,7 +169,7 @@ class TestPluginActionExtensionFields:
             "fields": [{
                 "name": "kanbun", "label": "Use Kanbun conventions", "kind": "checkbox",
                 "required": False, "choices": None, "group": None, "allow_folder": False,
-                "allow_text": False,
+                "allow_text": False, "default": None,
             }],
         }]}
 
