@@ -225,7 +225,7 @@ def _as_toml_text(value: Any) -> str:
     return str(value)
 
 
-def _split_line(line: str) -> tuple:
+def split_line(line: str) -> tuple:
     """Return a line's value as TOML text and its trailing comment, if any.
 
     Parsed rather than split on ``#``, since a comment character inside a piece
@@ -293,8 +293,8 @@ def inventory(
         settings: list = []
         for key, (line, comments) in content["keys"].items():
             decided = decisions.get(section, {}).get(key)
-            default, default_inline = _split_line(line)
-            value, inline = _split_line(decided) if decided is not None else (default, default_inline)
+            default, default_inline = split_line(line)
+            value, inline = split_line(decided) if decided is not None else (default, default_inline)
             explanation = " ".join([*comments, inline]).strip()
             settings.append({
                 "key": key,

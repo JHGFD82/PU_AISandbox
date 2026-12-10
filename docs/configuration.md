@@ -397,6 +397,24 @@ default_parallel_workers = 4
 
 `settings.toml` itself is never layered — it is this installation's own private configuration, not a set of defaults.
 
+### Adjusting your preferences in the browser
+
+You don't have to open `preferences.toml` in a text editor. The web interface's **Settings** page has a **Preferences** tab that lists every setting the sandbox and its plugins allow you to adjust, grouped as in the files, each with the plugin author's explanation of it.
+
+1. Open **Settings** and choose **Preferences**.
+2. Open a group, such as `translation`, and find the setting.
+3. Beside it you will see what it is set to now, and where that comes from: **default** (what the sandbox or plugin ships), **set by your group** (your shared settings file decides it), or **your preference**.
+4. Type a new value and choose **Save**. It is written into your `preferences.toml` under the right heading, and everything else in the file — your other settings, the explanations, comments you wrote — is left as it was.
+5. To undo it, choose **Use the default** (or **Use the group's value** where your group has decided it). Your line is taken out and the value underneath applies again.
+
+A setting your group has decided is marked as theirs and shows their value, but you still have the last word, as everywhere else: a value you save here applies to you alone and overrides the group's. The page says so beside it, so nobody does it by accident.
+
+A value the sandbox couldn't use is refused with an explanation, and nothing is written. A response length (`max_tokens`) takes a whole number or the word `max`; a list of models can't be empty; a number setting needs a number. If your `preferences.toml` already has a mistake in it that stops it being read, the page says so, and won't add to it until it is put right.
+
+**Changes apply the next time the sandbox is restarted**, because settings are read once at startup. Use **Quit** on the Settings page and start it again. The two choices under **Conversation Attachment Storage** are read each time they are needed, and apply straight away.
+
+A plugin needs to do nothing to appear here: its `settings.toml` is what is listed.
+
 ### Setting up a shared file for a group
 
 If several people should follow the same settings — a lab agreeing on which models to use, or one worker count for a shared cluster — one person looks after a file everyone points at. Nothing creates or edits that file automatically, including the sandbox: it lives somewhere that syncs, and several installations writing to it is how you get conflicted copies. So it is made deliberately.
@@ -790,7 +808,7 @@ source_id = "toms-mac"
 
 Each bundled plugin ships its own `settings.toml` in its plugin directory, tracked alongside the plugin. The plugin's `src/settings.py` finds it by walking up from its own file to the nearest `settings.toml` containing one of its sections. Plugin settings never collide with the root `settings.default.toml` — they have no section names in common.
 
-**You don't have to go looking in `plugins/` to change any of this.** On every run the sandbox reads each installed plugin's settings file and adds anything not already there to your own `preferences.toml`, commented out, carrying the plugin author's explanation with it. Uncomment a line to take that setting over.
+**You don't have to go looking in `plugins/` to change any of this.** On every run the sandbox reads each installed plugin's settings file and adds anything not already there to your own `preferences.toml`, commented out, carrying the plugin author's explanation with it. Uncomment a line to take that setting over — or use the web interface's Preferences tab, which does it for you ([above](#adjusting-your-preferences-in-the-browser)).
 
 They arrive commented rather than live on purpose. A live copy would pin the setting the moment it appeared, so a plugin shipping a corrected value later — a retired model swapped out — would be silently overruled by the frozen copy. Commented, the plugin's value keeps applying until you deliberately take it over.
 
@@ -879,9 +897,9 @@ pip install openpyxl
 | Endpoint API keys | beside the definition, or `settings.toml` | ✅ if the group shares one credential | ✅ `settings.toml` wins | ❌ hand-edit TOML | ❌ |
 | Endpoint definitions | `preferences.toml`, or a shared file — never the package | ✅ a group can share one | ✅ `preferences.toml` wins | ❌ hand-edit TOML | ❌ |
 | Model pricing | `model_catalog.json`, your settings location | Not designed for it — kept separate precisely to avoid concurrent-write conflicts | N/A | Indirectly: `-m provider/model` registers pricing | ❌ |
-| Runtime defaults | `settings.default.toml`, in the package | N/A — this is the shared baseline | ✅ `preferences.toml` | ❌ hand-edit TOML | ❌ |
+| Runtime defaults | `settings.default.toml`, in the package | N/A — this is the shared baseline | ✅ `preferences.toml` | ❌ hand-edit TOML | ✅ `/settings` → Preferences |
 | Shared runtime defaults | Wherever `shared_settings.path` points | ✅ that's the point | ✅ `preferences.toml` still wins | Pointer only, by hand | Pointer only, via `/settings` |
-| Plugin defaults | Each plugin's own directory, tracked by git | N/A | ❌ no per-plugin override file | ❌ hand-edit TOML | ❌ |
+| Plugin defaults | Each plugin's own directory, tracked by git | N/A | ✅ `preferences.toml`, offered commented out | ❌ hand-edit TOML | ✅ `/settings` → Preferences |
 | Where a person's work is kept | `settings.toml` (`usage_path` on the person) | ✅ that's the point — it points at another installation's `data/` folder | N/A | ✅ `usage sources list`; add and remove by hand | ✅ `/settings` |
 
 Every "✅ `/settings`" row is served by the web interface's `/settings` route (`plugins/webui/src/templates/settings.html` and the `/api/settings/*` routes in `plugins/webui/src/app.py`), behind the same unlock passphrase as the rest of it. A first-time visitor with nobody configured is sent straight there rather than to an empty chat screen, and the section order flips depending on whether anyone is configured yet — people first on an empty installation, shared settings first once there's at least one person, since that's the more likely thing to come back and adjust.

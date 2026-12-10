@@ -6,6 +6,7 @@ import json
 import re
 import sys
 import tomllib
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,7 +47,7 @@ class TestSettingsPage:
         assert data["has_professors"] is False
         assert data["order"] == [
             "professors", "webui", "shared", "endpoints", "models",
-            "folder", "update",
+            "folder", "preferences", "update",
         ]
         assert data["professors"] == []
 
@@ -68,7 +69,8 @@ class TestSettingsProfessors:
         data = unlocked_client.get("/api/settings").json()
         assert data["has_professors"] is True
         assert data["order"] == [
-            "update", "folder", "shared", "endpoints", "models", "professors",
+            "update", "folder", "preferences", "shared", "endpoints", "models",
+            "professors",
             "webui",
         ]
         prof = data["professors"][0]
@@ -749,6 +751,91 @@ class TestWhatEachConversationKeeps:
         assert is_on("keep_job_outputs", True) is True
         pp.set_live(preference_file, "webui", "keep_job_outputs", "false")
         assert is_on("keep_job_outputs", True) is False
+
+
+class TestPreferencesForm:
+    """Adjusting preferences.toml from the settings page, without a text editor.
+
+    A hand-edit that left a setting without its [section] heading stopped the
+    web interface loading at all. The form writes the file itself, so that
+    mistake cannot be made, and refuses values the sandbox could not load.
+    """
+
+    URL = "/api/settings/preferences"
+
+    def _setting(self, data, section, key):
+        return next(s for sec in data["sections"] if sec["section"] == section
+                    for s in sec["settings"] if s["key"] == key)
+
+    def test_it_lists_settings_from_the_package_and_from_plugins(self, unlocked_client, preference_file):
+        data = unlocked_client.get(self.URL).json()
+        sections = {s["section"] for s in data["sections"]}
+        assert {"retry", "translation", "webui"} <= sections
+        found = self._setting(data, "retry", "max_retries")
+        assert found["source"] == "default" and found["explanation"]
+        assert data["problem"] is None
+
+    def test_everything_needs_the_unlock(self, client):
+        assert client.get(self.URL).status_code == 401
+        assert client.post(self.URL, json={"section": "retry", "key": "max_retries", "value": "3"}).status_code == 401
+        assert client.delete(self.URL + "?section=retry&key=max_retries").status_code == 401
+
+    def test_saving_writes_the_value_under_its_section(self, unlocked_client, preference_file):
+        r = unlocked_client.post(self.URL, json={"section": "retry", "key": "max_retries", "value": "3"})
+        assert r.status_code == 200
+        assert tomllib.loads(preference_file.read_text())["retry"]["max_retries"] == 3
+        found = self._setting(r.json(), "retry", "max_retries")
+        assert (found["source"], found["value"]) == ("preference", 3)
+
+    def test_max_tokens_takes_the_word_max(self, unlocked_client, preference_file):
+        unlocked_client.post(self.URL, json={"section": "translation", "key": "max_tokens", "value": "max"})
+        assert tomllib.loads(preference_file.read_text())["translation"]["max_tokens"] == "max"
+
+    def test_a_bad_value_is_refused_in_plain_words_and_nothing_is_written(
+        self, unlocked_client, preference_file
+    ):
+        before = preference_file.read_text()
+        r = unlocked_client.post(self.URL, json={"section": "translation", "key": "max_tokens", "value": "lots"})
+        assert r.status_code == 400
+        assert "max" in r.json()["detail"]
+        r = unlocked_client.post(self.URL, json={"section": "translation", "key": "models", "value": ""})
+        assert r.status_code == 400 and "empty" in r.json()["detail"]
+        assert preference_file.read_text() == before
+
+    def test_a_setting_that_does_not_exist_is_refused(self, unlocked_client, preference_file):
+        r = unlocked_client.post(self.URL, json={"section": "retry", "key": "bogus", "value": "1"})
+        assert r.status_code == 400
+
+    def test_resetting_removes_the_persons_value(self, unlocked_client, preference_file):
+        unlocked_client.post(self.URL, json={"section": "retry", "key": "max_retries", "value": "3"})
+        r = unlocked_client.delete(self.URL + "?section=retry&key=max_retries")
+        assert r.status_code == 200
+        assert "max_retries" not in tomllib.loads(preference_file.read_text()).get("retry", {})
+        assert self._setting(r.json(), "retry", "max_retries")["source"] == "default"
+
+    def test_a_value_the_group_decided_is_shown_as_theirs(
+        self, unlocked_client, preference_file, tmp_path, monkeypatch
+    ):
+        shared = tmp_path / "shared.toml"
+        shared.write_text("[retry]\nmax_retries = 4\n")
+        from src import settings_store as store_mod
+        monkeypatch.setattr(store_mod, "get_shared_settings_path", lambda: shared)
+        found = self._setting(unlocked_client.get(self.URL).json(), "retry", "max_retries")
+        assert (found["source"], found["value"], found["default"]) == ("shared", 4, 10)
+
+    def test_an_unreadable_preferences_file_is_reported_and_left_alone(
+        self, unlocked_client, preference_file
+    ):
+        preference_file.write_text("[retry\nmax_retries = 3\n")
+        assert "can't currently be read" in unlocked_client.get(self.URL).json()["problem"]
+        r = unlocked_client.post(self.URL, json={"section": "retry", "key": "max_retries", "value": "5"})
+        assert r.status_code == 400
+        assert preference_file.read_text() == "[retry\nmax_retries = 3\n"
+
+    def test_the_page_has_the_tab_and_says_when_changes_apply(self):
+        source = (Path(__file__).parent.parent / "src" / "templates" / "settings.html").read_text()
+        assert 'id="tab-preferences"' in source and 'id="section-preferences"' in source
+        assert "next time the sandbox is restarted" in source
 
 
 class TestTheWebFirstRunExplainsItself:

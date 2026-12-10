@@ -41,7 +41,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import (
@@ -223,14 +223,19 @@ def _get_plugins() -> dict:
 # what this sandbox can send work to. It is late on a first run because adding
 # one needs a professor's key, which on a first run doesn't exist yet.
 #
+# Preferences sits beside "what each conversation keeps": both are a person's own
+# adjustments, which matter once the installation is working and not before.
+#
 # Updates sits last on a first run — a copy that was downloaded minutes ago has
 # nothing to update — and near the front afterwards, because a waiting update
 # is one of the few things that brings somebody to this page on purpose.
 _SETTINGS_ORDER_FIRST_RUN = [
-    "professors", "webui", "shared", "endpoints", "models", "folder", "update",
+    "professors", "webui", "shared", "endpoints", "models", "folder", "preferences",
+    "update",
 ]
 _SETTINGS_ORDER_REPEAT = [
-    "update", "folder", "shared", "endpoints", "models", "professors", "webui",
+    "update", "folder", "preferences", "shared", "endpoints", "models",
+    "professors", "webui",
 ]
 
 
@@ -317,6 +322,20 @@ class SharedDraftBody(BaseModel):
     """
 
     chosen: dict = {}
+
+
+class PreferenceBody(BaseModel):
+    """One setting, and the value somebody chose for it in their own preferences.
+
+    ``value`` is whatever the form held: true or false for an on/off setting, a
+    list for a list, and the text in the box for everything else. Checking it is
+    left to ``check_value()`` in ``src/preferences_editor.py``, so the form and
+    the loader can't disagree about what is acceptable.
+    """
+
+    section: str
+    key: str
+    value: Any = None
 
 
 class FolderChoicesBody(BaseModel):
@@ -1419,6 +1438,73 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             if value is not None:
                 set_live(path, "webui", key, "true" if value else "false")
         return {key: is_on(key, default) for key, default in _FOLDER_CHOICES.items()}
+
+    def _preferences_payload() -> dict:
+        """Everything the settings page's preferences list is drawn from."""
+        from src.paths import PACKAGE_ROOT, preferences_path
+        from src.preferences_editor import preference_inventory, preferences_problem
+
+        configured = settings_store.get_shared_settings_path()
+        shared = configured if configured is not None and configured.exists() else None
+        path = preferences_path()
+        return {
+            "sections": preference_inventory(
+                plugins_dir=PACKAGE_ROOT / "plugins",
+                package_defaults=PACKAGE_ROOT / "settings.default.toml",
+                shared=shared,
+                preferences=path,
+            ),
+            "problem": preferences_problem(path),
+            "has_shared_file": shared is not None,
+        }
+
+    @app.get("/api/settings/preferences")
+    async def api_preferences(request: Request):
+        """Every adjustable setting, what it is set to now, and which layer decided that."""
+        _require_unlocked(request)
+        return _preferences_payload()
+
+    @app.post("/api/settings/preferences")
+    async def api_set_preference(request: Request, body: PreferenceBody):
+        """Save one setting in this person's own ``preferences.toml``.
+
+        Refused, with the reason in plain words, if the value isn't one the
+        sandbox could load — nothing is written in that case. Settings are read
+        when the sandbox starts, so a change applies after the next restart.
+        """
+        _require_unlocked(request)
+        from src.paths import PACKAGE_ROOT, preferences_path
+        from src.preferences_editor import save_preference
+
+        try:
+            save_preference(
+                preferences_path(), PACKAGE_ROOT / "plugins",
+                PACKAGE_ROOT / "settings.default.toml",
+                body.section, body.key, body.value,
+            )
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except OSError as error:
+            raise HTTPException(500, f"Could not save your preferences: {error}") from None
+        return _preferences_payload()
+
+    @app.delete("/api/settings/preferences")
+    async def api_reset_preference(request: Request, section: str, key: str):
+        """Remove this person's own value for a setting, so the default or the group's value applies."""
+        _require_unlocked(request)
+        from src.paths import PACKAGE_ROOT, preferences_path
+        from src.preferences_editor import reset_preference
+
+        try:
+            reset_preference(
+                preferences_path(), PACKAGE_ROOT / "plugins",
+                PACKAGE_ROOT / "settings.default.toml", section, key,
+            )
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        except OSError as error:
+            raise HTTPException(500, f"Could not save your preferences: {error}") from None
+        return _preferences_payload()
 
     @app.get("/api/settings/shared-inventory")
     async def api_shared_settings_inventory(request: Request):

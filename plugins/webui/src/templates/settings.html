@@ -87,6 +87,21 @@
   #add-professor-form button[type=submit] { margin-top: 0.8rem; }
   form[data-usage-for] button { margin-top: var(--space-3); }
   form[data-usage-for] select { width: 100%; }
+  /* Preferences. One group per section of the settings files, closed until
+     asked for: there are dozens of settings and nobody wants all of them. */
+  .pref-group { border-bottom: 1px solid var(--bg); }
+  .pref-group > summary { cursor: pointer; padding: var(--space-3) 0; font-weight: 500; }
+  .pref-group > summary .sub { font-weight: 400; color: var(--text-muted);
+                               font-size: var(--text-xs); margin-left: var(--space-2); }
+  .pref { padding: var(--space-3) 0; border-top: 1px solid var(--bg); }
+  .pref .name { font-size: var(--text-md); font-weight: 500; }
+  .pref .name code { font-family: var(--font-mono); }
+  .pref .sub { font-size: var(--text-xs); color: var(--text-muted); margin: 0.15rem 0; max-width: var(--measure); }
+  .pref .edit { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; margin-top: var(--space-2); }
+  .pref .edit input, .pref .edit select, .pref .edit textarea { flex: 1; min-width: 12rem; }
+  .pref .edit textarea { font-family: var(--font-mono); }
+  .pref .status { font-size: var(--text-xs); margin: 0.3rem 0 0; color: var(--text-muted); }
+  .pref .status.bad { color: var(--danger-text); }
 </style>
 </head>
 <body>
@@ -106,6 +121,8 @@
             aria-controls="page" aria-selected="false" tabindex="-1">Web interface</button>
     <button type="button" role="tab" id="tab-models" data-tab="models"
             aria-controls="page" aria-selected="false" tabindex="-1">Models</button>
+    <button type="button" role="tab" id="tab-preferences" data-tab="preferences"
+            aria-controls="page" aria-selected="false" tabindex="-1">Preferences</button>
   </div>
 
   <div id="page" role="tabpanel" aria-labelledby="tab-system">
@@ -276,6 +293,15 @@
         </a>
       </p>
 
+    </div>
+
+    <div class="card" id="section-preferences" data-section="preferences" data-tab="preferences">
+      <h2>Preferences</h2>
+      <p class="hint">Your own adjustments to how the sandbox behaves: which models it tries first, how long it waits between attempts, the size of the text in documents it writes. Each setting shows what it is set to now and where that comes from. A value you save here is kept in your preferences file and applies to you alone; <strong>Use the default</strong> removes it again.</p>
+      <p class="hint"><strong>Changes apply the next time the sandbox is restarted</strong> &mdash; use Quit above, then start it again. The two choices under Web interface about what each conversation keeps take effect straight away.</p>
+      <p class="form-error" id="preferences-problem" hidden></p>
+      <p class="hint" id="preferences-loading">Looking&hellip;</p>
+      <div id="preferences-list"></div>
     </div>
 
     <div class="card" id="section-update" data-section="update" data-tab="system">
@@ -836,7 +862,7 @@ function applyOrder(order) {
 // page by what somebody came to do — run the installation, set up the browser
 // side, or manage which models are available — without moving any of it.
 
-const TABS = ["system", "webui", "models"];
+const TABS = ["system", "webui", "models", "preferences"];
 
 function showTab(name) {
   const chosen = TABS.includes(name) ? name : TABS[0];
@@ -936,6 +962,170 @@ function renderFolderChoices(state) {
 for (const key of Object.keys(FOLDER_CHOICES)) {
   document.getElementById(FOLDER_CHOICES[key])
     .addEventListener("change", () => saveFolderChoice(key));
+}
+
+// ── Preferences ─────────────────────────────────────────────────────────────
+// Which groups of settings the person has opened, kept across a redraw so that
+// saving one setting doesn't fold the group they are working in.
+const openPreferenceGroups = new Set();
+
+function plainValue(value) {
+  if (value === true) return "on";
+  if (value === false) return "off";
+  if (Array.isArray(value)) return value.join(", ");
+  return String(value);
+}
+
+function make(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+// Where a setting's current value comes from, in the words used elsewhere.
+const PREFERENCE_SOURCES = {
+  preference: ["your preference", "set"],
+  shared: ["set by your group", "can"],
+  default: ["default", "unset"],
+};
+
+function preferenceField(setting) {
+  const shown = setting.value;
+  let field;
+  if (setting.kind === "yes_no") {
+    field = document.createElement("select");
+    for (const [word, label] of [["on", "On"], ["off", "Off"]]) {
+      const option = make("option", label);
+      option.value = word;
+      field.appendChild(option);
+    }
+    field.value = shown ? "on" : "off";
+  } else if (setting.kind === "list") {
+    field = document.createElement("textarea");
+    field.rows = Math.max(2, shown.length);
+    field.value = shown.join("\n");
+  } else if (typeof shown === "string" && (shown.length > 60 || shown.includes("\n"))) {
+    field = document.createElement("textarea");
+    field.rows = 4;
+    field.value = shown;
+  } else {
+    field = document.createElement("input");
+    field.type = "text";
+    field.value = plainValue(shown);
+  }
+  field.id = `pref-${setting.section}-${setting.key}`;
+  field.setAttribute("aria-label", setting.key);
+  return field;
+}
+
+function preferenceRow(setting) {
+  const row = make("div", undefined, "pref");
+  const name = make("div", undefined, "name");
+  name.appendChild(make("code", setting.key));
+  const [label, tone] = PREFERENCE_SOURCES[setting.source];
+  const tag = make("span", label, "badge " + tone);
+  tag.style.marginLeft = "0.5rem";
+  name.appendChild(tag);
+  row.appendChild(name);
+  if (setting.explanation) row.appendChild(make("div", setting.explanation, "sub"));
+
+  if (setting.source === "shared") {
+    row.appendChild(make("div",
+      `Your group's shared settings set this to ${plainValue(setting.shared)}. `
+      + "A value saved here applies to you alone and takes priority over it.", "sub"));
+  }
+  if (setting.source !== "default") {
+    row.appendChild(make("div", `The default is ${plainValue(setting.default)}.`, "sub"));
+  }
+
+  if (!setting.editable) {
+    row.appendChild(make("div",
+      `Currently ${plainValue(setting.value)}. This one can only be changed by editing your preferences file.`,
+      "sub"));
+    return row;
+  }
+
+  const status = make("p", undefined, "status");
+  const edit = make("div", undefined, "edit");
+  const field = preferenceField(setting);
+  edit.appendChild(field);
+  const save = make("button", "Save");
+  save.type = "button";
+  save.addEventListener("click", () => changePreference("POST", setting, row, status, {
+    section: setting.section, key: setting.key,
+    value: setting.kind === "yes_no" ? field.value === "on" : field.value,
+  }));
+  edit.appendChild(save);
+  if (setting.preference !== null) {
+    const reset = make("button",
+      setting.shared !== null ? "Use the group's value" : "Use the default", "secondary");
+    reset.type = "button";
+    reset.addEventListener("click", () => changePreference("DELETE", setting, row, status));
+    edit.appendChild(reset);
+  }
+  row.appendChild(edit);
+  row.appendChild(status);
+  return row;
+}
+
+// Sends one change and redraws just that setting from the answer, so that
+// whatever else is half-typed on the page is left alone.
+async function changePreference(method, setting, row, status, body) {
+  status.className = "status";
+  status.textContent = "Saving…";
+  try {
+    const query = method === "DELETE"
+      ? `?section=${encodeURIComponent(setting.section)}&key=${encodeURIComponent(setting.key)}` : "";
+    const data = await api("/api/settings/preferences" + query,
+      { method, body: body ? JSON.stringify(body) : undefined });
+    const group = data.sections.find(s => s.section === setting.section);
+    const fresh = group && group.settings.find(s => s.key === setting.key);
+    if (!fresh) return renderPreferences(data);
+    fresh.section = setting.section;
+    const replacement = preferenceRow(fresh);
+    row.replaceWith(replacement);
+    const note = replacement.querySelector(".status");
+    if (note) note.textContent = "Saved. Applies the next time the sandbox is restarted.";
+  } catch (e) {
+    status.className = "status bad";
+    status.textContent = readableError(e);
+  }
+}
+
+function renderPreferences(data) {
+  document.getElementById("preferences-loading").hidden = true;
+  const problem = document.getElementById("preferences-problem");
+  problem.hidden = !data.problem;
+  problem.textContent = data.problem || "";
+
+  const list = document.getElementById("preferences-list");
+  list.replaceChildren();
+  for (const group of data.sections) {
+    const details = make("details", undefined, "pref-group");
+    details.open = openPreferenceGroups.has(group.section);
+    details.addEventListener("toggle", () => {
+      if (details.open) openPreferenceGroups.add(group.section);
+      else openPreferenceGroups.delete(group.section);
+    });
+    const summary = make("summary", group.section);
+    summary.appendChild(make("span", "from " + group.sources.join(", "), "sub"));
+    details.appendChild(summary);
+    for (const setting of group.settings) {
+      setting.section = group.section;
+      details.appendChild(preferenceRow(setting));
+    }
+    list.appendChild(details);
+  }
+}
+
+async function loadPreferences() {
+  try {
+    renderPreferences(await api("/api/settings/preferences"));
+  } catch (e) {
+    document.getElementById("preferences-loading").textContent =
+      "Could not list your preferences: " + readableError(e);
+  }
 }
 
 // ── Models ──────────────────────────────────────────────────────────────────
@@ -1405,6 +1595,7 @@ async function loadSettings() {
   renderModelProfessors(data);
   startUpdates(data);
   renderFolderChoices(await api("/api/settings/conversation-folder"));
+  loadPreferences();
   // Fetched separately, and not awaited with the rest: the catalog is read
   // from disk per model and this section is far down the page. Letting it
   // arrive late keeps the settings anyone actually came for on screen first.
