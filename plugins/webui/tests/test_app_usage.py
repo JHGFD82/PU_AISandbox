@@ -52,17 +52,20 @@ class TestUsageEndpoint:
 
     def test_includes_the_two_warning_flags(self, unlocked_client, tracker):
         """These were missing entirely, so the sidebar couldn't show "over budget"."""
-        tracker.get_monthly_budget_status.return_value |= {
-            "usage_percentage": 130.0,
-            "remaining_budget": 0.0,
-            "is_exceeded": True,
-            "approaching_limit": True,
-        }
+        tracker.get_monthly_budget_status.return_value["monthly_usage"] = {"total_cost": 65.0}
         budget = unlocked_client.get(
             "/api/usage", params={"professor": "heller"}
         ).json()["budget"]
         assert budget["is_exceeded"] is True
         assert budget["approaching_limit"] is True
+
+    def test_claude_code_spend_counts_toward_the_percentage(self, unlocked_client, tracker, monkeypatch):
+        """12.50 of sandbox use plus 12.50 of development is half of a 50 budget, not a quarter."""
+        monkeypatch.setattr(sys.modules["_pu_webui_app"], "_development_spend",
+                            lambda professor: {"month": 12.5, "all_time": 20.0})
+        budget = unlocked_client.get("/api/usage", params={"professor": "heller"}).json()["budget"]
+        assert budget["usage_percentage"] == 50.0
+        assert budget["remaining_budget"] == 25.0
 
     def test_month_totals_come_from_the_same_call_as_the_budget(self, unlocked_client, tracker):
         """One question, asked once — the month shown and the budget it's
@@ -254,3 +257,29 @@ class TestRecordingACorrectionOverHttp:
         })
         assert resp.status_code == 400
         assert "negative" in resp.json()["detail"]
+
+
+class TestDevelopmentSpendBelongsToOnePerson:
+    """Claude Code spend is counted for the person named in the ledger line's user, and nobody else."""
+
+    def _ledger_in(self, tmp_path, monkeypatch, rows):
+        import json
+        from datetime import datetime, timezone
+
+
+        app_module = sys.modules["_pu_webui_app"]
+        script = app_module.PACKAGE_ROOT / ".claude" / "hooks" / "token_ledger.py"
+        if not script.is_file():
+            pytest.skip("no development ledger script in this copy")
+        stamp = datetime.now(timezone.utc).isoformat()
+        (tmp_path / "x-MBP.jsonl").write_text("".join(
+            json.dumps({"model": "m", "time": stamp, "user": u, "input": 1_000_000}) + "\n" for u in rows))
+        (tmp_path / "prices.json").write_text(json.dumps({"m": {"input": 2.0}}))
+        monkeypatch.setenv("TOKEN_LEDGER_DIR", str(tmp_path))
+        return app_module
+
+    def test_only_that_persons_lines_are_added(self, tmp_path, monkeypatch):
+        app = self._ledger_in(tmp_path, monkeypatch, ["jh43-dev", "jh43", "smith-dev", ""])
+        assert app._development_spend("jh43")["month"] == 4.0
+        assert app._development_spend("smith")["month"] == 2.0
+        assert app._development_spend("nobody")["month"] == 0.0
