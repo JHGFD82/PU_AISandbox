@@ -29,7 +29,7 @@ const MATH_SYMBOLS = {
   tau: "τ", upsilon: "υ", phi: "ϕ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
   Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
   Sigma: "Σ", Upsilon: "Υ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
-  infty: "∞", partial: "∂", nabla: "∇", hbar: "ℏ", ell: "ℓ", emptyset: "∅",
+  infty: "∞", Re: "ℜ", Im: "ℑ", aleph: "ℵ", prime: "′", dagger: "†", therefore: "∴", because: "∵", colon: ":", partial: "∂", nabla: "∇", hbar: "ℏ", ell: "ℓ", emptyset: "∅",
   forall: "∀", exists: "∃", neg: "¬", ldots: "…", cdots: "⋯", dots: "…",
   vdots: "⋮", ddots: "⋱",
 };
@@ -173,6 +173,20 @@ function parseMath(src) {
     switch (name) {
       case "frac": case "dfrac": case "tfrac": {
         const e = mathEl("mfrac"); e.appendChild(argument()); e.appendChild(argument()); return e;
+      }
+      case "boxed": {
+        const e = mathEl("mrow"); e.setAttribute("class", "math-boxed");
+        e.appendChild(argument()); return e;
+      }
+      case "displaystyle": case "textstyle": case "scriptstyle": case "limits": case "nolimits":
+        return mathEl("mrow");
+      case "overset": case "stackrel": {
+        const over = argument(), base = argument();
+        const e = mathEl("mover"); e.appendChild(base); e.appendChild(over); return e;
+      }
+      case "underset": {
+        const under = argument(), base = argument();
+        const e = mathEl("munder"); e.appendChild(base); e.appendChild(under); return e;
       }
       case "binom": {
         const e = mathEl("mfrac"); e.setAttribute("linethickness", "0");

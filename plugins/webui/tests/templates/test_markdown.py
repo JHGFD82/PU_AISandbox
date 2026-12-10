@@ -193,3 +193,7 @@ class TestMathIsTypeset:
         """The inline dollar rule needs text hugging both signs."""
         markdown = self._source("_markdown.html")
         assert r"(?![\d$])" in markdown
+
+    def test_a_boxed_equation_is_drawn_with_a_box(self):
+        assert 'case "boxed"' in self._source("_math.html")
+        assert ".math-boxed" in self._source("chat.html")
