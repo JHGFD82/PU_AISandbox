@@ -1,0 +1,312 @@
+{#
+  Draws LaTeX formulas — $x^2$, $$\int_0^1 f$$, \(a\), \[b\] — as MathML, which
+  the browser itself knows how to typeset.
+
+  Like the markdown renderer beside it, this builds elements and never markup,
+  and fetches nothing: no math library, no font. A formula it does not
+  understand is shown as the LaTeX it was written as, so nothing is lost.
+#}
+<script>
+const MATHML = "http://www.w3.org/1998/Math/MathML";
+
+function mathEl(tag, text) {
+  const e = document.createElementNS(MATHML, tag);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function mathRow(children) {
+  if (children.length === 1) return children[0];
+  const row = mathEl("mrow");
+  children.forEach(c => row.appendChild(c));
+  return row;
+}
+
+// Command name → the character it draws.
+const MATH_SYMBOLS = {
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε",
+  zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ",
+  lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ",
+  tau: "τ", upsilon: "υ", phi: "ϕ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+  Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π",
+  Sigma: "Σ", Upsilon: "Υ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  infty: "∞", partial: "∂", nabla: "∇", hbar: "ℏ", ell: "ℓ", emptyset: "∅",
+  forall: "∀", exists: "∃", neg: "¬", ldots: "…", cdots: "⋯", dots: "…",
+  vdots: "⋮", ddots: "⋱",
+};
+const MATH_OPERATORS = {
+  pm: "±", mp: "∓", times: "×", div: "÷", cdot: "⋅", ast: "∗", star: "⋆",
+  circ: "∘", bullet: "∙", oplus: "⊕", otimes: "⊗", cup: "∪", cap: "∩",
+  vee: "∨", wedge: "∧", land: "∧", lor: "∨", setminus: "∖",
+  leq: "≤", le: "≤", geq: "≥", ge: "≥", neq: "≠", ne: "≠", approx: "≈",
+  equiv: "≡", sim: "∼", simeq: "≃", cong: "≅", propto: "∝", ll: "≪", gg: "≫",
+  in: "∈", notin: "∉", ni: "∋", subset: "⊂", supset: "⊃", subseteq: "⊆",
+  supseteq: "⊇", to: "→", rightarrow: "→", leftarrow: "←", gets: "←",
+  leftrightarrow: "↔", Rightarrow: "⇒", Leftarrow: "⇐", Leftrightarrow: "⇔",
+  iff: "⇔", implies: "⟹", mapsto: "↦", uparrow: "↑", downarrow: "↓",
+  perp: "⊥", parallel: "∥", mid: "∣", angle: "∠", langle: "⟨", rangle: "⟩",
+  lbrace: "{", rbrace: "}", lvert: "|", rvert: "|", lVert: "‖", rVert: "‖",
+  lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉",
+};
+// Operators that take limits above and below when displayed on their own line.
+const MATH_BIG = { sum: "∑", prod: "∏", coprod: "∐", int: "∫", iint: "∬", iiint: "∭",
+  oint: "∮", bigcup: "⋃", bigcap: "⋂", bigoplus: "⨁", bigotimes: "⨂" };
+const MATH_FUNCTIONS = ["sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos",
+  "arctan", "sinh", "cosh", "tanh", "log", "ln", "exp", "lim", "limsup", "liminf",
+  "max", "min", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "Pr", "mod"];
+const MATH_SPACES = { ",": "0.17em", ":": "0.22em", ";": "0.28em", " ": "0.28em",
+  quad: "1em", qquad: "2em", "!": "-0.17em" };
+const MATH_ACCENTS = { hat: "^", bar: "¯", overline: "¯", vec: "→", tilde: "~",
+  dot: "˙", ddot: "¨", widehat: "^", widetilde: "~", underline: "_" };
+const MATH_STYLES = { mathbf: ["bold"], boldsymbol: ["bold"], mathrm: ["normal"],
+  mathit: ["italic"], mathbb: ["double-struck"], mathcal: ["script"],
+  mathfrak: ["fraktur"], mathsf: ["sans-serif"], mathtt: ["monospace"] };
+const MATH_DELIMS = { "(": "(", ")": ")", "[": "[", "]": "]", "|": "|", ".": "",
+  "<": "⟨", ">": "⟩", "/": "/", "\\{": "{", "\\}": "}", "\\|": "‖" };
+const MATH_MATRICES = { matrix: ["", ""], pmatrix: ["(", ")"], bmatrix: ["[", "]"],
+  Bmatrix: ["{", "}"], vmatrix: ["|", "|"], Vmatrix: ["‖", "‖"], cases: ["{", ""] };
+
+class MathParseError extends Error {}
+
+// Splits the source into commands, single characters and braces.
+function mathTokens(src) {
+  const tokens = [];
+  const pattern = /\\([A-Za-z]+\*?|[^A-Za-z])|\s+|./gs;
+  let m;
+  while ((m = pattern.exec(src)) !== null) {
+    if (/^\s+$/.test(m[0])) continue;
+    tokens.push(m[1] !== undefined ? { cmd: m[1] } : { ch: m[0] });
+  }
+  return tokens;
+}
+
+function parseMath(src) {
+  const tokens = mathTokens(src);
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const isCh = (t, c) => t && t.ch === c;
+
+  // A group's contents, up to a closing brace; the opening one is already taken.
+  function group() {
+    const inner = sequence(t => isCh(t, "}"));
+    if (!isCh(peek(), "}")) throw new MathParseError("unclosed brace");
+    pos++;
+    return inner;
+  }
+  // One argument: a {group} or a single token.
+  function argument() {
+    const t = tokens[pos++];
+    if (!t) throw new MathParseError("missing argument");
+    if (isCh(t, "{")) return group();
+    pos--;
+    return atom();
+  }
+  // Raw text of a {group}, for \text and environment names.
+  function rawGroup() {
+    if (!isCh(peek(), "{")) throw new MathParseError("expected a group");
+    pos++;
+    let depth = 1, out = "";
+    while (pos < tokens.length) {
+      const t = tokens[pos++];
+      if (isCh(t, "{")) depth++;
+      else if (isCh(t, "}") && --depth === 0) return out;
+      out += t.cmd !== undefined ? (t.cmd === " " ? " " : "") : t.ch;
+    }
+    throw new MathParseError("unclosed brace");
+  }
+  function delimiter() {
+    const t = tokens[pos++];
+    if (!t) throw new MathParseError("missing delimiter");
+    const key = t.cmd !== undefined ? "\\" + t.cmd : t.ch;
+    if (key in MATH_DELIMS) return MATH_DELIMS[key];
+    if (t.cmd in MATH_OPERATORS) return MATH_OPERATORS[t.cmd];
+    throw new MathParseError("unknown delimiter");
+  }
+  function fence(open, close, body) {
+    const row = mathEl("mrow");
+    [[open, "prefix"], [null], [close, "postfix"]].forEach(([d, form]) => {
+      if (d === null) row.appendChild(body);
+      else if (d !== "") {
+        const o = mathEl("mo", d); o.setAttribute("form", form);
+        o.setAttribute("fence", "true"); o.setAttribute("stretchy", "true");
+        row.appendChild(o);
+      }
+    });
+    return row;
+  }
+
+  function atom() {
+    const t = tokens[pos++];
+    if (!t) throw new MathParseError("unexpected end");
+    if (t.ch !== undefined) {
+      const c = t.ch;
+      if (c === "{") return group();
+      if (/[0-9.]/.test(c)) {
+        let digits = c;
+        while (peek() && peek().ch !== undefined && /[0-9.]/.test(peek().ch)) digits += tokens[pos++].ch;
+        return mathEl("mn", digits);
+      }
+      if (/\p{L}/u.test(c)) return mathEl("mi", c);
+      if (c === "}" || c === "^" || c === "_" || c === "&") throw new MathParseError("stray " + c);
+      if (c === "'") return mathEl("mo", "′");
+      if (c === "-") return mathEl("mo", "−");
+      return mathEl("mo", c);
+    }
+    const name = t.cmd;
+    if (name in MATH_SYMBOLS) return mathEl(/^[a-zA-Z]/.test(MATH_SYMBOLS[name]) || /\p{L}/u.test(MATH_SYMBOLS[name]) ? "mi" : "mo", MATH_SYMBOLS[name]);
+    if (name in MATH_OPERATORS) return mathEl("mo", MATH_OPERATORS[name]);
+    if (name in MATH_BIG) { const o = mathEl("mo", MATH_BIG[name]); o.setAttribute("largeop", "true"); return o; }
+    if (MATH_FUNCTIONS.includes(name)) return mathEl("mi", name);
+    if (name in MATH_SPACES) { const s = mathEl("mspace"); s.setAttribute("width", MATH_SPACES[name]); return s; }
+    if (name in MATH_ACCENTS) {
+      const base = argument();
+      const under = name === "underline";
+      const e = mathEl(under ? "munder" : "mover");
+      e.setAttribute("accent", "true");
+      e.appendChild(base); e.appendChild(mathEl("mo", MATH_ACCENTS[name]));
+      return e;
+    }
+    if (name in MATH_STYLES) {
+      const body = argument();
+      const e = mathEl("mstyle"); e.setAttribute("mathvariant", MATH_STYLES[name][0]);
+      e.appendChild(body); return e;
+    }
+    switch (name) {
+      case "frac": case "dfrac": case "tfrac": {
+        const e = mathEl("mfrac"); e.appendChild(argument()); e.appendChild(argument()); return e;
+      }
+      case "binom": {
+        const e = mathEl("mfrac"); e.setAttribute("linethickness", "0");
+        e.appendChild(argument()); e.appendChild(argument());
+        return fence("(", ")", e);
+      }
+      case "sqrt": {
+        let index = null;
+        if (isCh(peek(), "[")) {
+          pos++;
+          const inner = sequence(t => isCh(t, "]"));
+          if (!isCh(peek(), "]")) throw new MathParseError("unclosed bracket");
+          pos++; index = inner;
+        }
+        const body = argument();
+        if (index) { const e = mathEl("mroot"); e.appendChild(body); e.appendChild(index); return e; }
+        const e = mathEl("msqrt"); e.appendChild(body); return e;
+      }
+      case "text": case "textrm": case "textbf": case "textit": case "mbox": case "operatorname": {
+        const e = mathEl(name === "operatorname" ? "mi" : "mtext", rawGroup());
+        if (name === "textbf") e.setAttribute("mathvariant", "bold");
+        if (name === "textit") e.setAttribute("mathvariant", "italic");
+        return e;
+      }
+      case "left": {
+        const open = delimiter();
+        const inner = sequence(t => t && t.cmd === "right");
+        if (!(peek() && peek().cmd === "right")) throw new MathParseError("\\left without \\right");
+        pos++;
+        return fence(open, delimiter(), inner);
+      }
+      case "begin": {
+        const env = rawGroup();
+        if (!(env in MATH_MATRICES) && env !== "aligned" && env !== "align" && env !== "array") {
+          throw new MathParseError("unknown environment " + env);
+        }
+        if (env === "array" && isCh(peek(), "{")) rawGroup();
+        const rows = [[[]]];
+        const isEnd = t => t && t.cmd === "end";
+        while (pos < tokens.length && !isEnd(peek())) {
+          const cell = sequence(t => isEnd(t) || isCh(t, "&") || (t && t.cmd === "\\"));
+          rows[rows.length - 1][rows[rows.length - 1].length - 1] = cell;
+          const t = peek();
+          if (isCh(t, "&")) { pos++; rows[rows.length - 1].push([]); }
+          else if (t && t.cmd === "\\") { pos++; rows.push([[]]); }
+        }
+        if (!isEnd(peek())) throw new MathParseError("unclosed environment");
+        pos++;
+        if (rawGroup() !== env) throw new MathParseError("mismatched environment");
+        if (rows[rows.length - 1].length === 1 && Array.isArray(rows[rows.length - 1][0])) rows.pop();
+        const table = mathEl("mtable");
+        if (env === "cases") table.setAttribute("columnalign", "left");
+        rows.forEach(r => {
+          const tr = mathEl("mtr");
+          r.forEach(cell => {
+            const td = mathEl("mtd");
+            if (!Array.isArray(cell)) td.appendChild(cell);
+            tr.appendChild(td);
+          });
+          table.appendChild(tr);
+        });
+        const [open, close] = MATH_MATRICES[env] || ["", ""];
+        return open || close ? fence(open, close, table) : table;
+      }
+      case "{": case "}": case "%": case "$": case "#": case "&": case "_":
+        return mathEl("mo", name);
+      case "|": return mathEl("mo", "‖");
+      default:
+        throw new MathParseError("unknown command \\" + name);
+    }
+  }
+
+  // An atom with whatever sub/superscripts follow it.
+  function scripted() {
+    let base = atom();
+    let sub = null, sup = null;
+    while (peek() && (isCh(peek(), "^") || isCh(peek(), "_"))) {
+      const which = tokens[pos++].ch;
+      const script = argument();
+      if (which === "^") sup = script; else sub = script;
+    }
+    if (!sub && !sup) return base;
+    const big = base.localName === "mo" && base.getAttribute("largeop") === "true"
+      && !"∫∬∭∮".includes(base.textContent)
+      || base.localName === "mi" && ["lim", "limsup", "liminf", "max", "min", "sup", "inf"].includes(base.textContent);
+    const tag = big ? (sub && sup ? "munderover" : sub ? "munder" : "mover")
+                    : (sub && sup ? "msubsup" : sub ? "msub" : "msup");
+    const e = mathEl(tag);
+    e.appendChild(base);
+    if (sub) e.appendChild(sub);
+    if (sup) e.appendChild(sup);
+    return e;
+  }
+
+  function sequence(stop) {
+    const items = [];
+    while (pos < tokens.length && !stop(peek())) items.push(scripted());
+    const row = mathEl("mrow");
+    items.forEach(i => row.appendChild(i));
+    return row;
+  }
+
+  const result = sequence(() => false);
+  return result;
+}
+
+// The formula as a <math> element, or null when it cannot be understood.
+function mathElement(latex, display) {
+  try {
+    const math = mathEl("math");
+    if (display) math.setAttribute("display", "block");
+    math.appendChild(parseMath(latex));
+    // Kept so a copy or a screen reader gets the original.
+    math.setAttribute("alttext", latex);
+    return math;
+  } catch (err) {
+    if (err instanceof MathParseError) return null;
+    throw err;
+  }
+}
+
+// What to show for a formula: the typeset version, or the LaTeX as written.
+function mathNode(latex, display, original) {
+  const math = mathElement(latex.trim(), display);
+  if (math) {
+    if (!display) return math;
+    const wrap = document.createElement("div");
+    wrap.className = "math-block";
+    wrap.appendChild(math);
+    return wrap;
+  }
+  const fallback = document.createElement(display ? "pre" : "code");
+  fallback.className = "math-source";
+  fallback.textContent = original;
+  return fallback;
+}
+</script>

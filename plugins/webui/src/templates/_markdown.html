@@ -134,7 +134,13 @@ function safeHref(url) {
   return /^(https?:\/\/|mailto:)/i.test(trimmed) ? trimmed : null;
 }
 
+// Dollar signs are also prices, so $...$ only counts when the text inside hugs
+// both dollar signs and no digit follows the second: "$5 and $6" stays as written.
 const INLINE = [
+  [/\$\$([^$]+?)\$\$/, (m) => mathNode(m[1], true, m[0])],
+  [/\\\(([^]+?)\\\)/, (m) => mathNode(m[1], false, m[0])],
+  [/\\\[([^]+?)\\\]/, (m) => mathNode(m[1], true, m[0])],
+  [/(?<![\\$\w])\$(?=\S)([^$\n]*?\S)\$(?![\d$])/, (m) => mathNode(m[1], false, m[0])],
   [/`([^`]+)`/, (m) => { const e = document.createElement("code"); e.textContent = m[1]; return e; }],
   [/\*\*([^*]+)\*\*/, (m) => { const e = document.createElement("strong"); addInline(e, m[1]); return e; }],
   [/__([^_]+)__/, (m) => { const e = document.createElement("strong"); addInline(e, m[1]); return e; }],
@@ -204,6 +210,29 @@ function renderMarkdownInto(container, text, conversationTitle) {
       container.appendChild(
         codeBlockElement(body.join("\n"), info, conversationTitle, codeBlocks));
       continue;
+    }
+
+    // Display math on lines of its own: $$ ... $$ or \[ ... \], possibly
+    // spread over several lines.
+    const display = /^\s*(\$\$|\\\[)(.*)$/.exec(line);
+    if (display) {
+      const closer = display[1] === "$$" ? "$$" : "\\]";
+      const first = display[2];
+      const end = first.indexOf(closer);
+      if (end >= 0 && first.slice(end + closer.length).trim() === "") {
+        container.appendChild(mathNode(first.slice(0, end), true, line.trim()));
+        i++; continue;
+      }
+      if (end < 0) {
+        const body = [first];
+        let j = i + 1;
+        while (j < lines.length && !lines[j].includes(closer)) { body.push(lines[j]); j++; }
+        if (j < lines.length && lines[j].slice(lines[j].indexOf(closer) + closer.length).trim() === "") {
+          body.push(lines[j].slice(0, lines[j].indexOf(closer)));
+          container.appendChild(mathNode(body.join("\n"), true, lines.slice(i, j + 1).join("\n")));
+          i = j + 1; continue;
+        }
+      }
     }
 
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -287,7 +316,7 @@ function renderMarkdownInto(container, text, conversationTitle) {
 
     const chunk = [];
     while (i < lines.length && lines[i].trim()
-           && !/^\s*(```+|~~~+|#{1,6}\s|>|([-*+]|\d+[.)])\s)/.test(lines[i])) {
+           && !/^\s*(```+|~~~+|#{1,6}\s|>|\$\$|\\\[|([-*+]|\d+[.)])\s)/.test(lines[i])) {
       chunk.push(lines[i]); i++;
     }
     if (chunk.length) paragraph(chunk); else i++;
