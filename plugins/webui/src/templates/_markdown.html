@@ -111,6 +111,56 @@ function codeBlockElement(code, info, conversationTitle, position) {
   saveBtn.addEventListener("click", () => downloadText(code, filename));
   actions.appendChild(saveBtn);
 
+  // A whole LaTeX document (not a fragment) can be drawn, if this computer has
+  // a TeX program. The picture appears under the code.
+  const isLatexDocument = /^(latex|tex)$/i.test(language) && /\\documentclass/.test(code);
+  let figure = null;
+  if (isLatexDocument) {
+    const renderBtn = document.createElement("button");
+    renderBtn.type = "button";
+    renderBtn.className = "msg-action-btn code-block-render";
+    renderBtn.textContent = "Render";
+    renderBtn.title = "Compile this LaTeX document and show the result";
+    renderBtn.addEventListener("click", async () => {
+      renderBtn.disabled = true;
+      renderBtn.textContent = "Rendering…";
+      if (!figure) {
+        figure = document.createElement("div");
+        figure.className = "latex-figure";
+        block.appendChild(figure);
+      }
+      figure.replaceChildren();
+      try {
+        const res = await fetch("/api/latex/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: code }),
+        });
+        if (!res.ok) throw new Error("The server could not render this.");
+        const result = await res.json();
+        if (result.image) {
+          const img = document.createElement("img");
+          img.src = result.image;
+          img.alt = "The rendered LaTeX document";
+          figure.appendChild(img);
+        } else {
+          const note = document.createElement("pre");
+          note.className = "latex-error";
+          note.textContent = result.error || "This could not be rendered.";
+          figure.appendChild(note);
+        }
+      } catch (err) {
+        const note = document.createElement("pre");
+        note.className = "latex-error";
+        note.textContent = err.message;
+        figure.appendChild(note);
+      }
+      renderBtn.disabled = false;
+      renderBtn.textContent = "Render";
+    });
+    actions.insertBefore(renderBtn, actions.firstChild);
+  }
+
   bar.appendChild(actions);
 
   const pre = document.createElement("pre");
