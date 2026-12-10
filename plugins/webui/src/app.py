@@ -1839,19 +1839,6 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             raise HTTPException(404, f"'{model_name}' isn't in the catalog.")
         return {"ok": True, "removed": model_name}
 
-    @app.get("/api/models")
-    async def api_models(request: Request, professor: str):
-        _require_unlocked(request)
-        _validated_professor(professor)
-        # The models on this installation's own endpoints, so one newly loaded
-        # on a cluster is in the menu without anyone adding it. In a worker
-        # thread for the same reason as the settings page's list.
-        await run_in_threadpool(_bring_model_lists_up_to_date)
-        names = models_in_reading_order()
-        models = [
-            {
-                "name": m,
-                "supports_vision": model_supports_vision(m),
     def _listed_price(model: str) -> dict | None:
         """The catalog's input/output price for a model, or None if it has none.
 
@@ -1870,6 +1857,19 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         except Exception:
             return None
 
+    @app.get("/api/models")
+    async def api_models(request: Request, professor: str):
+        _require_unlocked(request)
+        _validated_professor(professor)
+        # The models on this installation's own endpoints, so one newly loaded
+        # on a cluster is in the menu without anyone adding it. In a worker
+        # thread for the same reason as the settings page's list.
+        await run_in_threadpool(_bring_model_lists_up_to_date)
+        names = models_in_reading_order()
+        models = [
+            {
+                "name": m,
+                "supports_vision": model_supports_vision(m),
                 # Whether this model accepts temperature/top-p at all — some
                 # reasoning models refuse them entirely (see
                 # model_accepts_sampling_params's docstring). The front end
@@ -1892,6 +1892,10 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
                 # from the route it is reached by, except where that route
                 # resells somebody else's — see model_owner().
                 "owner": model_owner(m),
+                # What it costs per million words-ish (tokens) in and out, shown
+                # at the right of the picker. None for a model with no price on
+                # file, such as one on an endpoint of the person's own.
+                "price": _listed_price(m),
             }
             for m in names
         ]
@@ -1905,10 +1909,6 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         except ValueError:
             # No vision-capable model in the catalog at all. Better to open on
             # something than to refuse to render the picker.
-                # What it costs per million words-ish (tokens) in and out, shown
-                # at the right of the picker. None for a model with no price on
-                # file, such as one on an endpoint of the person's own.
-                "price": _listed_price(m),
             default = names[0] if names else None
         return {"models": models, "default": default}
 
@@ -1932,6 +1932,7 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         missing = [str(s.resolved_path()) for s in unreadable_folders()
                    if (s.professor or "").strip().lower() == professor.strip().lower()]
         return {
+            "development": _development_spend(),
             "unreadable_folders": missing,
             "month": budget["monthly_usage"],
             # Money put back by hand, and how many calls made it necessary.
@@ -1945,7 +1946,6 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             "model_usage": tracker.usage_data.get("model_usage", {}),
             # Alternate services, each on its own, carrying tokens and no money.
             # Kept out of the figures above on purpose: those are what the
-            "development": _development_spend(),
             # university is billed for and what the budget is measured against.
             # Usually empty — only someone using an endpoint of their own from
             # the command line has anything here.
