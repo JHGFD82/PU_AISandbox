@@ -460,8 +460,7 @@ def field_float(fields: dict, name: str, label: str) -> Optional[float]:
 def notes_target_field(group: str = "Notes") -> UiField:
     """Return the field asking which prompt a note should be added to.
 
-    A note can go to the model's standing instructions, to the message carrying
-    the work, or to both. On the command line those are three separate flags
+    A note can go to the system prompt, to the user prompt, or to both. On the command line those are three separate flags
     (``-ns``, ``-nu``, ``-nb``); in a form they are one question, because
     two more boxes for something most people answer once is more form than the
     answer is worth.
@@ -483,9 +482,9 @@ def notes_target_field(group: str = "Notes") -> UiField:
         kind="select",
         required=False,
         choices=[
-            {"value": "both", "label": "Both prompts (default)"},
-            {"value": "system", "label": "The model's standing instructions only"},
-            {"value": "user", "label": "The message carrying the work only"},
+            {"value": "both", "label": "Both the system prompt and the user prompt (default)"},
+            {"value": "system", "label": "The system prompt only"},
+            {"value": "user", "label": "The user prompt only"},
         ],
         group=group,
     )
