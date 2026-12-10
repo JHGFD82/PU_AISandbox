@@ -892,9 +892,9 @@ class TestAJobGetsAConversationToItself:
                       "renderMessages(conv)"):
             assert reset in helper, reset
         # The button and the job both go through it.
-        assert script.count("beginConversationOn(") == 3, (
-            "one definition and two callers — the New conversation button and "
-            "a job")
+        assert script.count("beginConversationOn(") == 4, (
+            "one definition and three callers — the New conversation button, "
+            "a job from the plug icon, and a job offered beside an attachment")
 
     def test_sending_a_message_still_makes_its_own(self):
         """Deliberately not through the helper. Sending from the blank view

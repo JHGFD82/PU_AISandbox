@@ -441,6 +441,50 @@ def list_ui_actions(plugins: dict) -> list[Any]:
     return actions
 
 
+def attachment_offers(plugins: dict, filename: str, path: str) -> list[dict]:
+    """Ask every installed plugin what it could do with a file that has just been attached.
+
+    A plugin answers through the optional ``attachment_offers(filename, path)``
+    method described at ``UiAttachmentOffer``. This function knows nothing of
+    what any plugin offers; it only collects the answers, so that the attach
+    button works the same whichever plugins are installed.
+
+    Args:
+        plugins: The command-name-to-plugin mapping ``load_plugins()`` returns.
+        filename: The file's name as the person knows it.
+        path: Where the file is on disk for the moment, readable by a plugin
+              that wants to look inside. It is deleted straight afterwards.
+
+    Returns:
+        One ``{'action_id', 'label', 'warning'}`` dictionary per offer, ready
+        to send to the browser; usually an empty list. A plugin that fails to
+        answer is skipped, and so is an offer of a job no installed plugin
+        declares: neither may get in the way of attaching a file.
+    """
+    offers: list[dict] = []
+    asked: set[int] = set()
+    for plugin in plugins.values():
+        if id(plugin) in asked:
+            continue
+        asked.add(id(plugin))
+        ask = getattr(plugin, "attachment_offers", None)
+        if ask is None:
+            continue
+        try:
+            found = ask(filename, path) or []
+        except Exception:  # noqa: BLE001 - a plugin's bug must not stop a file being attached
+            logger.warning("A plugin failed to say what it could do with %r.", filename, exc_info=True)
+            continue
+        for offer in found:
+            if find_plugin_for_action(plugins, offer.action_id) is None:
+                logger.warning("A plugin offered %r, which no installed plugin declares.", offer.action_id)
+                continue
+            if any(o["action_id"] == offer.action_id for o in offers):
+                continue
+            offers.append({"action_id": offer.action_id, "label": offer.label, "warning": offer.warning})
+    return offers
+
+
 def start_job(
     *,
     plugins: dict,

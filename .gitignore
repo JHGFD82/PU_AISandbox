@@ -85,9 +85,9 @@ data/webui_memory/*
 # Plugins — each plugin is a separately cloned/developed git repo.
 # The plugins/ folder is committed (via .gitkeep) so it exists on a fresh
 # clone; the contents of each plugin repo are not tracked by the main repo.
-# plugins/prompt/ and plugins/webui/ are the exceptions: they ship with this
-# repo (prompt as a reference implementation/template, webui as a built-in
-# feature).
+# plugins/prompt/, plugins/webui/ and plugins/citations/ are the exceptions:
+# they ship with this repo (prompt as a reference implementation/template,
+# webui as a built-in feature, citations as a bundled document tool).
 plugins/*
 !plugins/.gitkeep
 !plugins/CLAUDE.md
@@ -95,6 +95,7 @@ plugins/*
 !plugins/translation/
 !plugins/transcription/
 !plugins/webui/
+!plugins/citations/
 
 # Claude Code's per-machine settings and worktrees. settings.json holds this
 # machine's gateway key, so none of the folder belongs in the repo.

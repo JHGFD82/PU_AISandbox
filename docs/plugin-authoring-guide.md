@@ -450,6 +450,23 @@ def preview_ui_action(self, fields, professor, model) -> UiPromptPreview:
 
 This is `--dry-run` made interactive: the composer calls it after **every** change to the form and shows the result in a live prompt preview pane. So it must be cheap, must never make an API call, and must tolerate blank or half-filled forms — fall back to placeholder text rather than raising. It's fully independent of the pair above; a plugin can declare `ui_action` and skip the preview.
 
+### 3b. Optionally offer your action beside an attached file
+
+The + button next to the message box attaches any document to a message, and knows nothing about what plugins can do with one. A plugin that can work on certain files says so by adding `attachment_offers(filename, path)`, which returns a list of `UiAttachmentOffer(action_id, label, warning)` (`src/runtime/ui_action.py`):
+
+```python
+def attachment_offers(self, filename, path):
+    if not filename.lower().endswith(".docx") or not has_citations(path):
+        return []
+    return [UiAttachmentOffer(
+        action_id=self.ui_action.id,
+        label="Turn the citations into footnotes",
+        warning="Only the citations are sent to the model. Your original file is not changed.",
+    )]
+```
+
+Each offer shows as a button beside the attached file. Clicking it asks the person to confirm (showing `warning`), then runs your `ui_action` as a job with that file as its file field. The file is on disk only while `attachment_offers` runs, so read what you need from `path` there. Return quickly and without calling a model; return `[]` for a file you have nothing to say about. A plugin that raises, or that offers an `action_id` no installed plugin declares, is skipped, so the file still attaches. `plugins/citations/plugin.py` is a working example.
+
 ### 4. Extension plugins: contributing fields to someone else's action
 
 An extension plugin never gets its own composer entry — only the base plugin's `ui_action` is exposed. It can still add fields to the base plugin's form, shown as a subsection that appears once the professor picks a language the extension owns:

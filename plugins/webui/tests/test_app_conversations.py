@@ -177,6 +177,63 @@ class TestUploadAttachment:
         assert "Hello from an uploaded file." in body["text"]
         assert body["char_count"] == len(body["text"])
 
+    def test_a_file_comes_with_no_offers_when_no_plugin_makes_any(self, unlocked_client, monkeypatch):
+        monkeypatch.setattr(sys.modules["_pu_webui_app"], "_get_plugins", lambda: {})
+        resp = unlocked_client.post(
+            "/api/attachments", data={"professor": "heller"},
+            files={"file": ("notes.txt", b"Hello.", "text/plain")},
+        )
+        assert resp.json()["offers"] == []
+
+    def test_whatever_a_plugin_offers_for_the_file_is_passed_to_the_browser(self, unlocked_client, monkeypatch):
+        from src.runtime.ui_action import UiAction, UiAttachmentOffer
+
+        seen = {}
+
+        class Offering:
+            ui_action = UiAction(id="shout", label="Shout", command="shout")
+
+            def attachment_offers(self, filename, path):
+                # The file is really there for the plugin to read, in whatever way it likes.
+                with open(path, "rb") as f:
+                    seen["name"], seen["bytes"] = filename, f.read()
+                return [UiAttachmentOffer("shout", "Shout it", "Costs a little.")]
+
+        monkeypatch.setattr(sys.modules["_pu_webui_app"], "_get_plugins", lambda: {"shout": Offering()})
+        resp = unlocked_client.post(
+            "/api/attachments", data={"professor": "heller"},
+            files={"file": ("notes.txt", b"Hello.", "text/plain")},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["offers"] == [{"action_id": "shout", "label": "Shout it", "warning": "Costs a little."}]
+        assert seen == {"name": "notes.txt", "bytes": b"Hello."}
+        # The file is still sent with a message exactly as before.
+        assert resp.json()["text"].strip() == "Hello."
+
+    def test_a_plugin_that_breaks_does_not_stop_a_file_being_attached(self, unlocked_client, monkeypatch):
+        class Broken:
+            def attachment_offers(self, filename, path):
+                raise RuntimeError("bug")
+
+        monkeypatch.setattr(sys.modules["_pu_webui_app"], "_get_plugins", lambda: {"x": Broken()})
+        resp = unlocked_client.post(
+            "/api/attachments", data={"professor": "heller"},
+            files={"file": ("notes.txt", b"Hello.", "text/plain")},
+        )
+        assert resp.status_code == 200 and resp.json()["offers"] == []
+
+    def test_the_page_shows_whatever_offers_the_server_returns_and_starts_them_as_jobs(self, unlocked_client):
+        page = unlocked_client.get("/").text
+        assert 'id="pending-attachment-offers"' in page
+        assert "async function startOfferedJob(" in page
+        assert 'formData.append("action_id", offer.action_id)' in page
+        # The attach button itself still sends a document with the next message.
+        assert "attachmentForTheServer(attachment)" in page
+
+    def test_the_page_names_no_particular_offer(self, unlocked_client):
+        page = unlocked_client.get("/").text
+        assert "citations_to_footnotes" not in page and "Chicago" not in page
+
     def test_unsupported_file_type_returns_400(self, unlocked_client):
         resp = unlocked_client.post(
             "/api/attachments",

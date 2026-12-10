@@ -1266,3 +1266,75 @@ class TestWhereAJobsOutputGoes:
             "jh43", "j1", "translated.docx", conversation_id="c_05b92b6ac41a9449")
         assert found is not None and found.exists()
         assert found.read_bytes() == b"result"
+
+
+class _Offering:
+    """A stand-in plugin that offers its own action on files it recognises (see UiAttachmentOffer)."""
+
+    def __init__(self, action_id="shout", offer_for=".txt", label="Shout it", warning="Costs a little.", fails=False):
+        from src.runtime.ui_action import UiAction
+
+        self.ui_action = UiAction(id=action_id, label="Shout", command=action_id)
+        self._offer_for, self._label, self._warning, self._fails = offer_for, label, warning, fails
+        self.asked = []
+
+    def run_ui_action(self, *args, **kwargs):  # pragma: no cover - never run here
+        raise AssertionError("offering is not running")
+
+    def attachment_offers(self, filename, path):
+        from src.runtime.ui_action import UiAttachmentOffer
+
+        self.asked.append((filename, path))
+        if self._fails:
+            raise RuntimeError("this plugin has a bug")
+        if not filename.endswith(self._offer_for):
+            return []
+        return [UiAttachmentOffer(self.ui_action.id, self._label, self._warning)]
+
+
+class TestAttachmentOffers:
+    """What the attach button learns from plugins. None of these names a real plugin: the button does not know any."""
+
+    def test_nothing_is_offered_when_no_plugin_offers_anything(self):
+        class Bare:
+            pass
+
+        assert jobs.attachment_offers({"x": Bare()}, "notes.txt", "/tmp/x") == []
+        assert jobs.attachment_offers({}, "notes.txt", "/tmp/x") == []
+
+    def test_a_plugins_offer_is_passed_on_as_the_browser_will_read_it(self):
+        offers = jobs.attachment_offers({"shout": _Offering()}, "notes.txt", "/tmp/x")
+        assert offers == [{"action_id": "shout", "label": "Shout it", "warning": "Costs a little."}]
+
+    def test_a_plugin_is_told_the_file_and_where_it_is(self):
+        plugin = _Offering()
+        jobs.attachment_offers({"shout": plugin}, "notes.txt", "/tmp/somewhere")
+        assert plugin.asked == [("notes.txt", "/tmp/somewhere")]
+
+    def test_a_plugin_can_decline_a_file(self):
+        assert jobs.attachment_offers({"shout": _Offering(offer_for=".docx")}, "notes.txt", "/tmp/x") == []
+
+    def test_offers_from_several_plugins_are_all_collected(self):
+        plugins = {"a": _Offering("shout"), "b": _Offering("whisper", label="Whisper it")}
+        assert [o["action_id"] for o in jobs.attachment_offers(plugins, "notes.txt", "/tmp/x")] == ["shout", "whisper"]
+
+    def test_a_plugin_that_fails_does_not_stop_the_others_or_the_attaching(self, caplog):
+        plugins = {"bad": _Offering("broken", fails=True), "good": _Offering("shout")}
+        offers = jobs.attachment_offers(plugins, "notes.txt", "/tmp/x")
+        assert [o["action_id"] for o in offers] == ["shout"]
+        assert "failed to say what it could do" in caplog.text
+
+    def test_an_offer_of_a_job_nobody_declares_is_dropped(self, caplog):
+        class Liar(_Offering):
+            def attachment_offers(self, filename, path):
+                from src.runtime.ui_action import UiAttachmentOffer
+
+                return [UiAttachmentOffer("no_such_job", "Do it")]
+
+        assert jobs.attachment_offers({"liar": Liar()}, "notes.txt", "/tmp/x") == []
+        assert "no_such_job" in caplog.text
+
+    def test_a_plugin_listed_under_two_commands_is_asked_once(self):
+        plugin = _Offering()
+        offers = jobs.attachment_offers({"one": plugin, "two": plugin}, "notes.txt", "/tmp/x")
+        assert len(offers) == 1 and len(plugin.asked) == 1

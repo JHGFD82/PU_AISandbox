@@ -1,0 +1,15 @@
+# settings.toml — Citations plugin settings.
+#
+# Edit these to change what the `citations` command (and the web interface's
+# "Turn citations into footnotes" button) does by default. You can also
+# override any of them without touching this file: put a [citations_command]
+# section in your own preferences.toml (in your files folder) and only the
+# lines you write there change.
+
+[citations_command]
+# Which models to use, best first. More than one on purpose: providers retire
+# models, and naming a second and third choice means the command carries on
+# working instead of stopping until someone picks a new default. Writing a
+# footnote from a source's details rewards a careful model: the work is
+# small, and a wrong publisher or page in a footnote is worse than a slow one.
+models = ["claude-sonnet-5-5", "gpt-5", "gemini-2.5-pro", "gpt-4o"]

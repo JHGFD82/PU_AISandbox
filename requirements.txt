@@ -7,6 +7,7 @@ pymupdf
 tqdm
 reportlab
 python-docx
+lxml
 openpyxl
 fastapi
 uvicorn[standard]

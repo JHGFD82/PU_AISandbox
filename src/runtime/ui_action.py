@@ -12,6 +12,10 @@ same spirit as the optional ``requires_professor`` attribute documented in
 installing a plugin that declares both gives it a composer entry with no
 changes needed in ``plugins/webui/``.
 
+A plugin can also offer its action on a file attached in the chat, by adding
+``attachment_offers(filename, path)`` that returns a list of
+``UiAttachmentOffer`` — see that class.
+
 These are plain dataclasses, not a formal part of the ``ModePlugin``
 ``Protocol`` in ``plugin.py`` — the same reasoning that keeps
 ``requires_professor`` out of the formal Protocol applies here: an
@@ -193,6 +197,37 @@ class UiPromptPreview:
     user_prompt: str
     model: str
     note: Optional[str] = None
+
+
+@dataclass
+class UiAttachmentOffer:
+    """Something a plugin offers to do with a file just attached to a chat message.
+
+    A plugin that can work on certain kinds of file adds an optional method,
+    ``attachment_offers(filename, path)``, to its plugin class. The web
+    interface calls it for every file attached with the + button and shows a
+    button for each offer returned. The + button itself knows nothing about
+    what is offered: sending the file with the next message always works, and a
+    plugin that declares no such method changes nothing.
+
+    Clicking an offer runs the plugin's own ``ui_action`` as a background job,
+    with the attached file as that action's file. So the offer names an action
+    the same plugin declares; an offer for an action no installed plugin
+    declares is dropped.
+
+    Args:
+        action_id: The ``UiAction.id`` of the job to run on the file.
+        label: The words on the button (e.g. ``'Turn the 12 citations into
+               footnotes'``). Say what will happen, since the button appears
+               without being asked for.
+        warning: Shown to the person before the job starts, for anything they
+                 should know first: what leaves their computer, what it costs
+                 or how long it takes. Empty if there is nothing to say.
+    """
+
+    action_id: str
+    label: str
+    warning: str = ""
 
 
 @dataclass

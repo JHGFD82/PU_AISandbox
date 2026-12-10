@@ -10,12 +10,12 @@ they matter when editing `src/runtime/` too, where this file isn't loaded.
 ## The contract
 
 - A plugin is a directory `plugins/<name>/plugin.py` exposing a module-level `plugin` object satisfying the `ModePlugin` protocol (`src/runtime/plugin.py`, structural typing — no base class needed): `commands: list[str]`, `register_subparsers(subparsers)`, `run(args, professor, model, temperature, top_p, max_tokens)`.
-- Optional members, all read with `getattr()` rather than declared on the protocol: `requires_professor`, `handles`, `register_command_flags`, `get_peer_guidance`, `check_args`, and the web-interface trio `ui_action` / `run_ui_action` / `preview_ui_action` (`src/runtime/ui_action.py`).
+- Optional members, all read with `getattr()` rather than declared on the protocol: `requires_professor`, `handles`, `register_command_flags`, `get_peer_guidance`, `check_args`, and the web-interface trio `ui_action` / `run_ui_action` / `preview_ui_action`, plus `attachment_offers` to offer the action beside a file attached in the chat (`src/runtime/ui_action.py`).
 - Plugins call `register_language(code, name)` (`src/config.py`) at import time to populate `LANGUAGE_MAP`, which argparse type-hooks validate against — this is why plugins must be loaded before the parser is built (the loader guarantees ordering).
 
 ## Which plugins are which
 
-`plugins/translation/`, `plugins/transcription/` and `plugins/webui/` are bundled (tracked in this repo; translation and transcription cover base English only). `plugins/translation-ea/` and `plugins/transcription-ea/` are optional East Asian-language extensions living in **separate git repos** (git-ignored here) — treat them as reference only, extending the matching bundled plugin's patterns rather than editing in place.
+`plugins/translation/`, `plugins/transcription/`, `plugins/citations/` and `plugins/webui/` are bundled (tracked in this repo; translation and transcription cover base English only). `plugins/translation-ea/` and `plugins/transcription-ea/` are optional East Asian-language extensions living in **separate git repos** (git-ignored here) — treat them as reference only, extending the matching bundled plugin's patterns rather than editing in place.
 
 If two plugins claim the same command and both declare a `handles` list, `src/runtime/dispatch_plugin.py` builds a `DispatchPlugin` that routes by `args.language_code[0]` to the owning plugin (e.g. `translate` shared between `translation` and `translation-ea`), instead of raising a conflict. `handles` holds whatever that argument parses to, which differs by command: short codes for `translate`, full language names for `transcribe`.
 

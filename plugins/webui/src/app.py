@@ -1949,6 +1949,10 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
             doc = attachments.extract_text(tmp_path, file.filename)
+            # Whatever installed plugins say they could do with this file, while
+            # it is still on disk for them to look inside. This route does not
+            # know what any of them is; see UiAttachmentOffer.
+            offers = jobs.attachment_offers(_get_plugins(), file.filename, tmp_path)
         except attachments.AttachmentError as e:
             raise HTTPException(400, str(e)) from e
         finally:
@@ -1957,6 +1961,8 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         kept = _keep_supplied_document(professor, conversation_id, file.filename, data)
         return {
             "filename": doc.filename, "text": doc.text, "char_count": doc.char_count,
+            # Jobs the browser may offer for this file beside sending it; usually none.
+            "offers": offers,
             # Where the document itself was put, if it was kept at all. The
             # browser shows nothing for this; it is here so that what happened
             # to somebody's file is answerable rather than invisible.

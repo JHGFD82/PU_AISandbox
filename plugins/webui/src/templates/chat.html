@@ -491,6 +491,9 @@
   }
   #pending-attachment-remove:hover { background: var(--border); color: var(--text); }
   #pending-attachment-remove svg { width: 10px; height: 10px; }
+  /* What the server offers to do with the waiting file besides sending it. */
+  #pending-attachment-offers { display: inline; }
+  #pending-attachment-offers button { margin-left: var(--space-2); padding: 0.25rem 0.65rem; font-size: var(--text-xs); }
 
   /* One line above the message box, about the conversation rather than about
      the sandbox: what is open, what it has cost, and the two things anyone
@@ -1139,6 +1142,10 @@
           {{ icons.plus("icon-as-cross") }}
         </button>
       </span>
+      <!-- A button per job the server offers for the waiting file (see
+           offers in POST /api/attachments); usually none. Each runs as a
+           background job, like the plug icon's actions. -->
+      <span id="pending-attachment-offers"></span>
     </div>
     <div id="composer">
       <div class="plugin-action-wrap" id="plugin-action-wrap">
@@ -4085,8 +4092,18 @@ function cannotSeePicturesMessage(modelName) {
 
 // thumbnailUrl: a picture's preview, made in the browser from the chosen
 // file; omitted for a document, which shows the paperclip instead.
-function showPendingAttachment(label, thumbnailUrl) {
+function showPendingAttachment(label, thumbnailUrl, offers) {
   document.getElementById("pending-attachment-name").textContent = label;
+  // One button per thing the server offers to do with this file.
+  const strip = document.getElementById("pending-attachment-offers");
+  strip.replaceChildren();
+  (offers || []).forEach((offer) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "secondary";
+    button.textContent = offer.label;
+    button.addEventListener("click", () => startOfferedJob(offer, button));
+    strip.appendChild(button);
+  });
   const thumb = document.getElementById("pending-attachment-thumb");
   thumb.hidden = !thumbnailUrl;
   if (thumbnailUrl) thumb.src = thumbnailUrl; else thumb.removeAttribute("src");
@@ -4101,6 +4118,7 @@ function clearPendingAttachment(keepPreview) {
   if (waiting && waiting.previewUrl && keepPreview !== true) URL.revokeObjectURL(waiting.previewUrl);
   state.pendingAttachment = null;
   document.getElementById("attachment-row").hidden = true;
+  document.getElementById("pending-attachment-offers").replaceChildren();
   // Emptied so that choosing the same file again still counts as a choice.
   document.getElementById("attach-input").value = "";
 }
@@ -4154,6 +4172,44 @@ document.getElementById("attach-btn").addEventListener("click", () => {
   document.getElementById("attach-input").click();
 });
 document.getElementById("pending-attachment-remove").addEventListener("click", () => clearPendingAttachment());
+
+// Run a job the server offered for the waiting file (see offers in
+// POST /api/attachments), instead of sending the file with a message. It is a
+// background job like the plug icon's actions, so it gets a conversation of its
+// own and what it makes can be downloaded from there.
+async function startOfferedJob(offer, button) {
+  const waiting = state.pendingAttachment;
+  if (!waiting || !waiting.file || state.jobLocked) return;
+  const model = document.getElementById("model-field").value || state.defaultModel;
+  if (!confirm(`${offer.label}, using ${model}?\n\n${offer.warning}`)) return;
+  button.disabled = true;
+  try {
+    // A job gets a conversation to itself, as in startJobFromModal().
+    if (!state.conversationId || state.conversationHasMessages) {
+      await beginConversationOn(model);
+    } else {
+      clearPendingAttachment();
+    }
+    const formData = new FormData();
+    formData.append("professor", state.professor);
+    formData.append("conversation_id", state.conversationId);
+    formData.append("action_id", offer.action_id);
+    formData.append("model", model);
+    formData.append("fields_json", "{}");
+    formData.append("files", waiting.file);
+    const resp = await fetch("/api/jobs", { method: "POST", body: formData });
+    if (!resp.ok) { throw new Error(await resp.text()); }
+    await openConversation(state.conversationId);
+  } catch (e) {
+    // Put the document back, so that a failure to start costs nothing to retry.
+    state.pendingAttachment = waiting;
+    showPendingAttachment(`${waiting.filename} (${waiting.char_count.toLocaleString()} characters)`, null, waiting.offers);
+    alert(`Couldn't start that: ${e.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 document.getElementById("attach-input").addEventListener("change", async () => {
   const input = document.getElementById("attach-input");
   const file = input.files && input.files[0];
@@ -4196,8 +4252,13 @@ document.getElementById("attach-input").addEventListener("change", async () => {
       state.pendingAttachment = { kind: "image", filename: doc.filename, stored_as: doc.stored_as, previewUrl };
       showPendingAttachment(`${doc.filename} (picture)`, previewUrl);
     } else {
-      state.pendingAttachment = { kind: "document", filename: doc.filename, text: doc.text, char_count: doc.char_count };
-      showPendingAttachment(`${doc.filename} (${doc.char_count.toLocaleString()} characters)`);
+      // The file itself is kept too, for any job offered on it: a job needs
+      // the document, which the text read out of it is not.
+      state.pendingAttachment = {
+        kind: "document", filename: doc.filename, text: doc.text, char_count: doc.char_count,
+        file, offers: doc.offers || [],
+      };
+      showPendingAttachment(`${doc.filename} (${doc.char_count.toLocaleString()} characters)`, null, doc.offers);
     }
     document.getElementById("input").focus();
   } catch (e) {
