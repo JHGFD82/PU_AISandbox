@@ -245,9 +245,11 @@ class TestTheSuppliedButtonIcons:
         # appears on a narrow screen — is still on a plain one. Nothing was
         # supplied for a folder or a download either, so those two are drawn,
         # in the same stroked style as the download arrow on a single message,
-        # and nor for the funnel that filters the conversation list.
+        # and nor for the funnel that filters the conversation list. The attach
+        # button is a drawn paperclip, so that it is not mistaken for the plus
+        # that adds a model.
         awaiting_artwork = {"sidebar-toggle-btn", "conv-bar-folder",
-                            "conv-bar-download-btn", "conv-filter"}
+                            "conv-bar-download-btn", "conv-filter", "attach-btn"}
         for m in re.finditer(r'<button\b[^>]*id="([^"]+)"[^>]*>(.*?)</button>', page, re.S):
             block = m.group(2)
             if "<svg" not in block or m.group(1) in awaiting_artwork:
