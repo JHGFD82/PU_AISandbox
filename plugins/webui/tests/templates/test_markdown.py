@@ -160,3 +160,40 @@ class TestWhatTheModelWroteIsRendered:
         chat = self._source("chat.html")
         rule = chat.split(".code-block pre {")[1].split("}")[0]
         assert "overflow-x: auto" in rule
+
+
+class TestMathIsTypeset:
+    """LaTeX formulas become MathML, built the same careful way as the rest."""
+
+    def _source(self, name):
+        return (WEBUI_SRC / "templates" / name).read_text()
+
+    def test_the_math_renderer_is_part_of_the_page_before_the_markdown_one(self):
+        chat = self._source("chat.html")
+        assert '{% include "_math.html" %}' in chat
+        assert chat.index("_math.html") < chat.index("_markdown.html")
+
+    def test_math_never_becomes_markup(self):
+        import re
+
+        code = self._source("_math.html").split("#}", 1)[1]
+        code = re.sub(r"//.*", "", code)
+        assert not re.search(r"\.innerHTML\s*=", code)
+        assert "insertAdjacentHTML" not in code
+
+    def test_math_fetches_nothing(self):
+        assert "http" not in self._source("_math.html").split("#}", 1)[1].replace(
+            "http://www.w3.org/1998/Math/MathML", "")
+
+    def test_a_formula_it_cannot_read_is_shown_as_written(self):
+        math = self._source("_math.html")
+        assert "math-source" in math and "MathParseError" in math
+
+    def test_prices_are_not_mistaken_for_formulas(self):
+        """The inline dollar rule needs text hugging both signs."""
+        markdown = self._source("_markdown.html")
+        assert r"(?![\d$])" in markdown
+
+    def test_a_boxed_equation_is_drawn_with_a_box(self):
+        assert 'case "boxed"' in self._source("_math.html")
+        assert ".math-boxed" in self._source("chat.html")

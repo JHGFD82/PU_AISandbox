@@ -96,6 +96,7 @@ conversation = sys.modules["_pu_webui_conversation"]
 attachments = sys.modules["_pu_webui_attachments"]
 jobs = sys.modules["_pu_webui_jobs"]
 export = sys.modules["_pu_webui_export"]
+latex_render = sys.modules["_pu_webui_latex_render"]
 branding = sys.modules["_pu_webui_branding"]
 upgrade = sys.modules["_pu_webui_upgrade"]
 stopping = sys.modules["_pu_webui_stopping"]
@@ -291,6 +292,10 @@ def _development_spend(professor: str) -> dict | None:
     except Exception:
         logging.getLogger(__name__).warning("Could not read the development token ledger", exc_info=True)
         return None
+
+
+class LatexBody(BaseModel):
+    source: str
 
 
 class ActiveProfessorBody(BaseModel):
@@ -1336,6 +1341,12 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             "professors": [{"netid": k, "name": v["name"]} for k, v in professors.items()],
             "active": active,
         }
+
+    @app.post("/api/latex/render")
+    async def api_latex_render(request: Request, body: LatexBody):
+        """Draws a complete LaTeX document the model wrote, if a TeX program is installed."""
+        _require_unlocked(request)
+        return await run_in_threadpool(latex_render.render, body.source)
 
     @app.post("/api/active-professor")
     async def api_set_active_professor(request: Request, body: ActiveProfessorBody):
