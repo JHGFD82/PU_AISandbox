@@ -19,7 +19,7 @@ class _Page:
 
     def __init__(self, token, log="", port=None):
         self.token, self.log, self.port = token, log, port
-        self.shown, self.events = [], []
+        self.shown, self.events, self.details = [], [], []
         self.starts = True
         _Page.made.append(self)
 
@@ -28,6 +28,7 @@ class _Page:
 
     def show(self, phase, headline, detail=""):
         self.shown.append((phase, headline))
+        self.details.append(detail)
 
     def hand_over(self, patience=15):
         self.events.append("hand_over")
@@ -271,10 +272,20 @@ class TestTheHiddenPart:
         assert self._page().events == [("move_to", 9001)]
         assert hidden.launcher.PORT == 9001
 
-    def test_a_copy_without_the_web_interface_says_what_still_works(self, hidden, monkeypatch):
+    def test_a_copy_that_cannot_load_it_says_what_the_sandbox_said(self, hidden, monkeypatch):
         monkeypatch.setattr(hidden.start, "has_the_web_interface", lambda sandbox: False)
+        monkeypatch.setattr(hidden.start, "why_the_web_interface_will_not_start",
+                            lambda sandbox: "ValueError: preferences.toml could not be read")
         assert hidden.launcher.run_hidden() == 1
-        assert self._page().shown[-1][1] == "The web interface isn't installed in this copy."
+        headline = self._page().shown[-1][1]
+        assert headline == "The web interface couldn't start."
+        assert "preferences.toml could not be read" in self._page().details[-1]
+
+    def test_without_a_reason_it_still_says_what_still_works(self, hidden, monkeypatch):
+        monkeypatch.setattr(hidden.start, "has_the_web_interface", lambda sandbox: False)
+        monkeypatch.setattr(hidden.start, "why_the_web_interface_will_not_start", lambda sandbox: "")
+        assert hidden.launcher.run_hidden() == 1
+        assert self._page().shown[-1][1] == "The web interface couldn't start."
 
     def test_a_sandbox_that_stops_unexpectedly_leaves_a_page_saying_so(self, hidden, monkeypatch):
         monkeypatch.setattr(hidden.launcher, "run_the_web_interface", lambda *a, **k: 3)
