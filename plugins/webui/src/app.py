@@ -240,7 +240,7 @@ _SETTINGS_ORDER_REPEAT = [
 ]
 
 
-def _development_spend() -> dict | None:
+def _development_spend(professor: str) -> dict | None:
     """What building this software with Claude Code has cost, if it is being counted.
 
     Whoever develops the sandbox may keep a running record of their own Claude
@@ -248,6 +248,12 @@ def _development_spend() -> dict | None:
     part of what is shared). When that record is there, its dollars are added
     to the spending figures so they show the whole bill. Everyone else has no
     such file, and gets None.
+
+    Each ledger line names the person whose key paid for it (the ``_user`` in
+    the gateway header), and only that person's lines are counted here.
+
+    Args:
+        professor: The netID whose spending is being shown.
 
     Returns:
         ``{"month": dollars, "all_time": dollars}``, or None when there is no
@@ -268,11 +274,14 @@ def _development_spend() -> dict | None:
         prices = json.loads(prices_file.read_text()) if prices_file.exists() else {}
         this_month = datetime.now().strftime("%Y-%m")
         month = total = 0.0
+        who = ledger.netid_of(professor)
         for path in ledger.LEDGER_DIR.glob("*.jsonl"):
             for line in path.open():
                 try:
                     row = json.loads(line)
                 except ValueError:
+                    continue
+                if ledger.netid_of(row.get("user")) != who:
                     continue
                 dollars = ledger.cost(row, prices)
                 total += dollars
@@ -1940,12 +1949,19 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         # nothing, which on its own looks exactly like a person who has spent
         # nothing. The panel says which folder, rather than showing a total
         # that quietly excludes it.
-        from src.tracking.token_tracker import unreadable_folders
+        from src.tracking.token_tracker import BUDGET_WARNING_THRESHOLD, unreadable_folders
 
         missing = [str(s.resolved_path()) for s in unreadable_folders()
                    if (s.professor or "").strip().lower() == professor.strip().lower()]
+        # Claude Code spend by this person counts against their budget too,
+        # so the percentage and the warnings are worked out on the whole bill.
+        development = _development_spend(professor)
+        dev_month = development["month"] if development else 0.0
+        spent = budget["monthly_usage"]["total_cost"] + dev_month
+        limit = tracker.monthly_limit
+        percentage = spent / limit * 100 if limit > 0 else 0.0
         return {
-            "development": _development_spend(),
+            "development": development,
             "unreadable_folders": missing,
             "month": budget["monthly_usage"],
             # Money put back by hand, and how many calls made it necessary.
@@ -1965,10 +1981,10 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             "endpoint_usage": tracker.usage_data.get("endpoint_usage", {}),
             "budget": {
                 "monthly_limit": tracker.monthly_limit,
-                "usage_percentage": budget["usage_percentage"],
-                "remaining_budget": budget["remaining_budget"],
-                "is_exceeded": budget["is_exceeded"],
-                "approaching_limit": budget["approaching_limit"],
+                "usage_percentage": percentage,
+                "remaining_budget": max(0.0, limit - spent),
+                "is_exceeded": spent >= limit,
+                "approaching_limit": percentage > BUDGET_WARNING_THRESHOLD,
             },
         }
 
