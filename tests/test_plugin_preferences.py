@@ -462,3 +462,42 @@ class TestExplainedSettings:
 
     def test_a_setting_above_any_heading_has_no_section(self):
         assert self._read("x = 1\n")[0][0] is None
+
+
+class TestTakingASettingBackOut:
+    """Undoing set_live(): the setting goes back to being on offer, not to being lost."""
+
+    def test_an_uncommented_offer_goes_back_to_being_an_offer(self, tmp_path):
+        from src.plugin_preferences import unset_live
+
+        path = tmp_path / "preferences.toml"
+        path.write_text("[a]\n# What x does.\n# x = 1\n")
+        set_live(path, "a", "x", "5")
+        assert unset_live(path, "a", "x", "x = 1") is True
+        assert path.read_text() == "[a]\n# What x does.\n# x = 1\n"
+
+    def test_a_setting_nobody_offered_is_removed_but_left_as_an_offer(self, tmp_path):
+        from src.plugin_preferences import unset_live
+
+        path = tmp_path / "preferences.toml"
+        path.write_text("[a]\nx = 5\ny = 2\n")
+        assert unset_live(path, "a", "x", "x = 1") is True
+        assert tomllib.loads(path.read_text()) == {"a": {"y": 2}}
+        assert "# x = 1" in path.read_text()
+
+    def test_nothing_to_remove_writes_nothing(self, tmp_path):
+        from src.plugin_preferences import unset_live
+
+        path = tmp_path / "preferences.toml"
+        path.write_text("[a]\n# x = 1\n")
+        assert unset_live(path, "a", "x", "x = 1") is False
+        assert unset_live(tmp_path / "missing.toml", "a", "x", "x = 1") is False
+        assert path.read_text() == "[a]\n# x = 1\n"
+
+    def test_a_same_named_setting_in_another_section_is_left_alone(self, tmp_path):
+        from src.plugin_preferences import unset_live
+
+        path = tmp_path / "preferences.toml"
+        path.write_text("[a]\nx = 5\n[b]\nx = 6\n")
+        unset_live(path, "a", "x", "x = 1")
+        assert tomllib.loads(path.read_text()) == {"a": {}, "b": {"x": 6}}

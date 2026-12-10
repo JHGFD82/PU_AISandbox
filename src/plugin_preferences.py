@@ -231,6 +231,61 @@ def set_live(path: Path, section: str, key: str, value: str) -> None:
     _write(path, lines)
 
 
+def unset_live(path: Path, section: str, key: str, offer: str) -> bool:
+    """Take a setting back out of the person's own preferences file.
+
+    The opposite of ``set_live()``: afterwards the setting is no longer decided
+    there, so whatever sits beneath it — the group's shared settings, or the
+    plugin's own value — applies again. Like ``set_live()`` it edits the file the
+    way a person would, leaving every other line and comment exactly as it was.
+
+    The line is not simply deleted. A setting the file was offering, commented
+    out, and that was then taken up, has had its offer used up; deleting the
+    line as well would leave the explanation above it with nothing beneath it,
+    and the setting would no longer be on offer. So where no commented offer of
+    it remains anywhere in the file, the line is turned back into one.
+
+    Args:
+        path: The person's ``preferences.toml``.
+        section: The TOML section the setting is in, e.g. ``'webui'``.
+        key: The setting's name.
+        offer: The line to put back as a commented offer if none remains, as
+               its author wrote it (``'port = 8000'``), without a ``#``.
+
+    Returns:
+        Whether there was anything to remove. False means the setting wasn't
+        decided in this file, and nothing was written.
+
+    Raises:
+        OSError: If the file can't be written.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+
+    in_section = False
+    found: Optional[int] = None
+    for index, raw in enumerate(lines):
+        bare = raw.strip()
+        if bare.startswith("#"):
+            continue
+        if bare.startswith("[") and bare.endswith("]"):
+            in_section = bare[1:-1].strip() == section
+            continue
+        if in_section and bare.split("=")[0].strip() == key:
+            found = index
+            break
+    if found is None:
+        return False
+
+    del lines[found]
+    if not _already_mentions("\n".join(lines), section, key):
+        lines.insert(found, f"# {offer}")
+    _write(path, lines)
+    return True
+
+
 def _write(path: Path, lines: list[str]) -> None:
     """Save these lines as the file, replacing it in one step.
 

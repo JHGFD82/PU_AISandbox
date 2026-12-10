@@ -67,6 +67,8 @@ interface's **Settings** page, which can reach all of them:
 | `settings.toml` in your settings location | who uses this installation, their API keys, alternate endpoints, web-interface secrets, external usage sources |
 | `preferences.toml` beside it | every adjustable setting each plugin ships, listed for you and commented out — uncomment a line to take it over |
 
+The Settings page's **Preferences** tab edits `preferences.toml` for you, checking each value before it is saved — see [Adjusting your preferences in the browser](configuration.md#adjusting-your-preferences-in-the-browser).
+
 The commands below are the ones that survive that rule, because each does
 something opening a file cannot.
 

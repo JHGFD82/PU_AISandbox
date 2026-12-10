@@ -478,12 +478,12 @@ class TestTheModelsSectionOnThePage:
         assert "openai/gpt-5.2" in page
 
 
-class TestTheSettingsPageIsInThreeTabs:
-    """Seven cards in one column meant scrolling to find anything."""
+class TestTheSettingsPageIsInTabs:
+    """A single column of cards meant scrolling to find anything."""
 
     ASSIGNED = {
         "professors": "system", "shared": "system", "update": "system",
-        "webui": "webui", "folder": "webui",
+        "webui": "webui", "folder": "webui", "preferences": "preferences",
         "models": "models", "endpoints": "models",
     }
 
@@ -498,9 +498,9 @@ class TestTheSettingsPageIsInThreeTabs:
         assert dict(cards) == self.ASSIGNED
         assert len(cards) == len(re.findall(r'class="card"', page))
 
-    def test_the_three_tabs_are_the_ones_asked_for(self, page):
+    def test_the_tabs_are_the_ones_asked_for(self, page):
         strip = page.split('id="tabs"')[1].split("</div>")[0]
-        assert re.findall(r'data-tab="([a-z]+)"', strip) == ["system", "webui", "models"]
+        assert re.findall(r'data-tab="([a-z]+)"', strip) == ["system", "webui", "models", "preferences"]
 
     def test_a_tab_is_not_dressed_as_a_button(self, page):
         """Buttons here are orange and mean "this does something"."""
