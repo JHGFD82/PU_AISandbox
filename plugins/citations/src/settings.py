@@ -19,6 +19,8 @@ _citations = plugin_settings(__file__, "citations_command")["citations_command"]
 # rather than left to the sandbox, because without a preference the choice falls
 # to the cheapest model in the catalog, and a footnote with an invented
 # publisher is not a saving.
+CITATIONS_STYLE = _citations.get("style", "chicago")
+
 CITATIONS_ROLE = ModelRole(
     models=required_models(
         _citations, "models", where="[citations_command] in plugins/citations/settings.toml",

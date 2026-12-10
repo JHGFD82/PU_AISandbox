@@ -223,11 +223,15 @@ class UiAttachmentOffer:
         warning: Shown to the person before the job starts, for anything they
                  should know first: what leaves their computer, what it costs
                  or how long it takes. Empty if there is nothing to say.
+        fields: Values for the action's other form fields, by field name, for
+                when the button should do something other than the form's
+                usual default (e.g. ``{'style': 'mla'}``). Empty by default.
     """
 
     action_id: str
     label: str
     warning: str = ""
+    fields: dict = field(default_factory=dict)
 
 
 @dataclass

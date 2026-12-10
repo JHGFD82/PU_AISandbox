@@ -4195,7 +4195,7 @@ async function startOfferedJob(offer, button) {
     formData.append("conversation_id", state.conversationId);
     formData.append("action_id", offer.action_id);
     formData.append("model", model);
-    formData.append("fields_json", "{}");
+    formData.append("fields_json", JSON.stringify(offer.fields || {}));
     formData.append("files", waiting.file);
     const resp = await fetch("/api/jobs", { method: "POST", body: formData });
     if (!resp.ok) { throw new Error(await resp.text()); }

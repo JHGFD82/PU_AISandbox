@@ -1304,7 +1304,7 @@ class TestAttachmentOffers:
 
     def test_a_plugins_offer_is_passed_on_as_the_browser_will_read_it(self):
         offers = jobs.attachment_offers({"shout": _Offering()}, "notes.txt", "/tmp/x")
-        assert offers == [{"action_id": "shout", "label": "Shout it", "warning": "Costs a little."}]
+        assert offers == [{"action_id": "shout", "label": "Shout it", "warning": "Costs a little.", "fields": {}}]
 
     def test_a_plugin_is_told_the_file_and_where_it_is(self):
         plugin = _Offering()

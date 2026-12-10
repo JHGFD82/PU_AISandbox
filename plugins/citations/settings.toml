@@ -3,6 +3,9 @@
 # Edit these to change what the `citations` command (and the web interface's
 # "Turn citations into footnotes" button) does by default. You can also
 # override any of them without touching this file: put a [citations_command]
+# Which citation standard footnotes are written in unless asked otherwise:
+# "chicago", "mla", "oscola" or "sbl".
+style = "chicago"
 # section in your own preferences.toml (in your files folder) and only the
 # lines you write there change.
 

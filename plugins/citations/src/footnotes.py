@@ -1,4 +1,4 @@
-"""Turns the citations in a Word document, such as (Scheid 2006, 289), into Chicago-style footnotes.
+"""Turns the citations in a Word document, such as (Scheid 2006, 289), into footnotes in a chosen standard (Chicago by default).
 
 This file does the Word side of the work and nothing else: it finds the
 citations, shows what the AI model needs to see, and makes the changes in the
@@ -307,19 +307,24 @@ class CitationDocument:
 
     # ---- asking the model
 
-    def prompt_for(self, sites: list) -> str:
+    def prompt_for(self, sites: list, style: Optional[str] = None) -> str:
         """The request that asks the model for the footnotes for a group of citations.
 
         Args:
             sites: Some of ``self.sites``. A long article is sent in groups so
                    that no single reply is longer than a model will write.
+            style: Which standard to write the footnotes in (a key of ``STYLES``);
+                   ``None`` gives Chicago.
 
         Returns:
             The prompt text.
         """
         used = {i["work"] for s in sites for i in s["items"]}
         works = {k: v for k, v in self.works.items() if k in used}
+        chosen = get_style(style)
         return PROMPT % {
+            "style_name": chosen.full_name,
+            "style_rules": chosen.rules,
             "works": json.dumps(works, ensure_ascii=False, indent=1),
             "bibliography": "\n".join(self.bibliography) or "(none)",
             "cites": json.dumps([_shown_to_model(s) for s in sites], ensure_ascii=False, indent=1),
@@ -493,11 +498,89 @@ class CitationDocument:
             f'<w:r xmlns:w="{W}"><w:rPr><w:rStyle w:val="{mark_style}"/></w:rPr><w:footnoteReference w:id="0"/></w:r>')
 
 
+# ---------------------------------------------------------------- footnote styles
+
+@dataclass(frozen=True)
+class Style:
+    """One citation standard the footnotes can be written in.
+
+    Args:
+        key: The short name used on the command line and in settings (``'chicago'``).
+        label: What the person sees (``'Chicago'``).
+        full_name: The standard as the model is told to follow it.
+        rules: How this standard writes a full note and a short note, and the
+               details that differ between standards, as instructions to the model.
+    """
+
+    key: str
+    label: str
+    full_name: str
+    rules: str
+
+
+STYLES: dict[str, Style] = {s.key: s for s in [
+    Style(
+        "chicago", "Chicago", "Chicago Manual of Style notes-and-bibliography style (17th edition)",
+        """- An item with "first_time_cited": true gets a FULL citation: Firstname Lastname, Title (Place: Publisher, Year), page.
+  Chapters: Firstname Lastname, "Chapter Title," in *Book Title*, ed. Firstname Lastname (Place: Publisher, Year), page.
+  Articles: Firstname Lastname, "Article Title," *Journal* volume, no. issue (Year): page.
+  An item with "first_time_cited": false gets a SHORT citation: Lastname, *Short Title*, page. (Chapters and articles keep
+  the short title in quotation marks.) Use "title-short" when given; otherwise shorten to the first few key words.
+  Do not use "Ibid."
+- Page ranges take an en dash (43–44); Chicago abbreviates the second number as the printed citation does.""",
+    ),
+    Style(
+        "mla", "MLA", "MLA Handbook (9th edition) footnote style",
+        """- An item with "first_time_cited": true gets a FULL note in MLA's order, with commas and no parentheses:
+  Firstname Lastname, *Title*, Publisher, Year, page.
+  Chapters: Firstname Lastname, "Chapter Title," *Book Title*, edited by Firstname Lastname, Publisher, Year, page.
+  Articles: Firstname Lastname, "Article Title," *Journal*, vol. volume, no. issue, Year, page.
+  An item with "first_time_cited": false gets a SHORT note: Lastname, *Short Title*, page. (Chapters and articles keep
+  the short title in quotation marks.) Use "title-short" when given. Do not use "Ibid." Leave out the place of publication.
+- Page ranges are written with an en dash and both numbers in full (43–44).""",
+    ),
+    Style(
+        "oscola", "OSCOLA", "OSCOLA (Oxford University Standard for the Citation of Legal Authorities, 4th edition) footnote style",
+        """- An item with "first_time_cited": true gets a FULL note: Firstname Lastname, *Title* (Publisher Year) page.
+  There is no place of publication and no comma before the page. Chapters: Firstname Lastname, 'Chapter Title' in
+  Firstname Lastname (ed), *Book Title* (Publisher Year) page. Articles: Firstname Lastname, 'Article Title' (Year)
+  volume *Journal* page.
+  An item with "first_time_cited": false gets a SHORT note. OSCOLA refers back to the footnote holding the full
+  citation, whose number you do not know, so write Lastname, *Short Title* page and set "uncertain" to true with
+  the comment "needs cross-reference (n X)".
+- Use SINGLE quotation marks around titles of chapters and articles. Page ranges use a hyphen (43-44), as OSCOLA does.""",
+    ),
+    Style(
+        "sbl", "SBL", "Society of Biblical Literature (SBL Handbook of Style, 2nd edition) footnote style",
+        """- An item with "first_time_cited": true gets a FULL note: Firstname Lastname, *Title* (Place: Publisher, Year), page.
+  Chapters: Firstname Lastname, "Chapter Title," in *Book Title*, ed. Firstname Lastname (Place: Publisher, Year), page.
+  Articles: Firstname Lastname, "Article Title," *Journal* volume (Year): page.
+  An item with "first_time_cited": false gets a SHORT note: Lastname, *Short Title*, page. Use "title-short" when
+  given. Do not use "Ibid."
+- Page ranges take an en dash (43–44).""",
+    ),
+]}
+
+DEFAULT_STYLE = "chicago"
+
+
+def get_style(key: Optional[str]) -> Style:
+    """The style called ``key`` (``None`` or blank gives the usual one).
+
+    Raises:
+        CitationError: If no such style exists; the message lists those that do.
+    """
+    key = (key or DEFAULT_STYLE).strip().lower()
+    if key not in STYLES:
+        raise CitationError(f"Unknown citation style '{key}'. Choose one of: {', '.join(STYLES)}.")
+    return STYLES[key]
+
+
 # ---------------------------------------------------------------- the request to the model
 
 PROMPT = """You are preparing a scholarly article for print. Its in-text citations are in author-date form,
-for example (Scheid 2006, 289). Each must become a Chicago Manual of Style notes-and-bibliography
-style (17th edition) citation. Below are the citations, in reading order, the details of each source, and the
+for example (Scheid 2006, 289). Each must become a citation in
+%(style_name)s. Below are the citations, in reading order, the details of each source, and the
 article's bibliography.
 
 Each citation has a "kind":
@@ -515,12 +598,7 @@ Each citation has a "kind":
       nothing follows the marker.
 
 Rules for the citation itself (both kinds):
-- An item with "first_time_cited": true gets a FULL citation: Firstname Lastname, Title (Place: Publisher, Year), page.
-  Chapters: Firstname Lastname, "Chapter Title," in *Book Title*, ed. Firstname Lastname (Place: Publisher, Year), page.
-  Articles: Firstname Lastname, "Article Title," *Journal* volume, no. issue (Year): page.
-  An item with "first_time_cited": false gets a SHORT citation: Lastname, *Short Title*, page. (Chapters and articles keep
-  the short title in quotation marks.) Use "title-short" when given; otherwise shorten to the first few key words.
-  Do not use "Ibid."
+%(style_rules)s
 - A citation may hold several sources; give them in one note or one text, separated by semicolons, in the order given.
   A printed citation such as "(Maeda 2002, 2003)" or "(Grapard 1992a, 1992b)" lists works with no page: cite each work.
 - Use "locator" for the page number or "chap." and so on. If the printed citation shows words such as "see" or a
@@ -530,12 +608,11 @@ Rules for the citation itself (both kinds):
   family name alone ("Inoue, *Kinsei no jinja*, 34."). Western authors are written Firstname Lastname as usual. The
   source details list "family" and "given" parts; decide the order from the bibliography, not from those labels.
 - A short title is the first few words of the MAIN title, before any colon, unless "title-short" is given.
-- Page ranges take an en dash (43–44), not a hyphen; Chicago abbreviates the second number as the printed citation does.
 - Use only what the source details and bibliography say. Never invent a publisher, place, year or page. If something
   needed is missing, give the best you can and set "uncertain" to true with a short "comment" (otherwise omit both).
 - Keep non-English titles exactly as the bibliography writes them, including diacritics. Put a bracketed translation
   AFTER the italic title, not inside the italics, and keep volume numbers outside the italics too.
-- Mark italics with single asterisks, like *Title*. Use no other markup. Curly quotation marks.
+- Mark italics with single asterisks, like *Title*. Use no other markup. Typographic (curly) quotation marks, except where the style above says otherwise.
 - A "body" note ends with a period.
 - If something is not a citation to a source, set "skip" to true and leave the rest empty.
 

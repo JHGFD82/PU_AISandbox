@@ -481,7 +481,8 @@ def attachment_offers(plugins: dict, filename: str, path: str) -> list[dict]:
                 continue
             if any(o["action_id"] == offer.action_id for o in offers):
                 continue
-            offers.append({"action_id": offer.action_id, "label": offer.label, "warning": offer.warning})
+            offers.append({"action_id": offer.action_id, "label": offer.label, "warning": offer.warning,
+                           "fields": dict(offer.fields)})
     return offers
 
 

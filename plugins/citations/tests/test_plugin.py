@@ -62,7 +62,9 @@ class TestIdentity:
 
     def test_the_job_is_declared_for_the_web_interface(self):
         assert plugin.ui_action.id == ACTION_ID
-        assert [f.kind for f in plugin.ui_action.fields] == ["file"]
+        assert [f.kind for f in plugin.ui_action.fields] == ["file", "select"]
+        style_field = plugin.ui_action.fields[1]
+        assert [c["value"] for c in style_field.choices] == ["chicago", "mla", "oscola", "sbl"]
 
     def test_the_command_takes_a_document_and_the_usual_flags(self):
         parser = argparse.ArgumentParser()
@@ -179,6 +181,55 @@ class TestTheWebInterfaceJob:
         monkeypatch.setattr("src.runtime.sandbox_processor.SandboxProcessor", _Sandbox)
         result, _ = self._job(word_file, tmp_path)
         assert result.cost == 1.0  # both requests are paid for, and both are counted
+
+
+class TestChoosingTheStandard:
+    def _job(self, word_file, tmp_path, **fields):
+        out = tmp_path / "out"
+        out.mkdir(exist_ok=True)
+        return plugin.run_ui_action(
+            {"file_path": str(word_file), "file_name": "essay.docx", **fields}, "heller", None, None, str(out))
+
+    def test_chicago_is_used_when_nothing_is_chosen(self, word_file, model_prompts, tmp_path):
+        result = self._job(word_file, tmp_path)
+        assert "Chicago Manual of Style" in model_prompts[0]
+        assert result.output_filename == "essay (Chicago footnotes).docx"
+
+    def test_another_standard_changes_what_the_model_is_asked_and_the_name_of_the_copy(self, word_file, model_prompts, tmp_path):
+        result = self._job(word_file, tmp_path, style="mla")
+        assert "MLA Handbook" in model_prompts[0] and "Chicago Manual" not in model_prompts[0]
+        assert result.output_filename == "essay (MLA footnotes).docx"
+        assert "MLA-style footnotes" in result.summary
+
+    def test_a_standard_that_does_not_exist_is_refused_with_the_list(self, word_file, model_prompts, tmp_path):
+        with pytest.raises(CLIError, match="chicago, mla, oscola, sbl"):
+            self._job(word_file, tmp_path, style="apa")
+        assert model_prompts == []
+
+    def test_the_command_takes_the_standard_with_a_flag(self, word_file, model_prompts):
+        args = argparse.Namespace(input_file=str(word_file), output_file=None, dry_run=False, style="sbl")
+        CitationsPlugin().run(args, "heller", None, None, None, None)
+        assert "SBL Handbook" in model_prompts[0]
+        assert (Path(word_file).parent / "essay (SBL footnotes).docx").exists()
+
+    def test_the_flag_only_accepts_known_standards(self):
+        parser = argparse.ArgumentParser()
+        plugin.register_subparsers(parser.add_subparsers(dest="command"))
+        assert parser.parse_args(["citations", "-i", "a.docx", "-s", "oscola"]).style == "oscola"
+        with pytest.raises(SystemExit):
+            parser.parse_args(["citations", "-i", "a.docx", "-s", "apa"])
+
+    def test_the_offer_beside_an_attachment_uses_the_usual_standard_and_says_so(self, word_file):
+        offer = plugin.attachment_offers("essay.docx", word_file)[0]
+        assert offer.fields == {"style": "chicago"}
+
+    def test_every_standard_produces_a_complete_prompt(self, word_file):
+        import sys
+
+        document = sys.modules["_pu_citations_footnotes"].CitationDocument(word_file)
+        for key, style in sys.modules["_pu_citations_footnotes"].STYLES.items():
+            prompt = document.prompt_for(document.sites, key)
+            assert style.full_name in prompt and "%(" not in prompt, key
 
 
 class TestTheCommand:

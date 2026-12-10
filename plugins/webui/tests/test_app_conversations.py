@@ -205,7 +205,7 @@ class TestUploadAttachment:
             files={"file": ("notes.txt", b"Hello.", "text/plain")},
         )
         assert resp.status_code == 200
-        assert resp.json()["offers"] == [{"action_id": "shout", "label": "Shout it", "warning": "Costs a little."}]
+        assert resp.json()["offers"] == [{"action_id": "shout", "label": "Shout it", "warning": "Costs a little.", "fields": {}}]
         assert seen == {"name": "notes.txt", "bytes": b"Hello."}
         # The file is still sent with a message exactly as before.
         assert resp.json()["text"].strip() == "Hello."

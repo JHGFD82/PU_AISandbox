@@ -465,7 +465,7 @@ def attachment_offers(self, filename, path):
     )]
 ```
 
-Each offer shows as a button beside the attached file. Clicking it asks the person to confirm (showing `warning`), then runs your `ui_action` as a job with that file as its file field. The file is on disk only while `attachment_offers` runs, so read what you need from `path` there. Return quickly and without calling a model; return `[]` for a file you have nothing to say about. A plugin that raises, or that offers an `action_id` no installed plugin declares, is skipped, so the file still attaches. `plugins/citations/plugin.py` is a working example.
+Each offer shows as a button beside the attached file. To make the button run your action with particular form values rather than the form's defaults, give the offer `fields={"style": "mla"}` (names as in your `UiField`s). Clicking it asks the person to confirm (showing `warning`), then runs your `ui_action` as a job with that file as its file field. The file is on disk only while `attachment_offers` runs, so read what you need from `path` there. Return quickly and without calling a model; return `[]` for a file you have nothing to say about. A plugin that raises, or that offers an `action_id` no installed plugin declares, is skipped, so the file still attaches. `plugins/citations/plugin.py` is a working example.
 
 ### 4. Extension plugins: contributing fields to someone else's action
 
