@@ -37,6 +37,7 @@ import tomllib
 
 from . import paths, settings_store
 from .config import register_setting
+from .max_tokens import MaxTokens, read_max_tokens
 
 _ROOT = Path(__file__).parent.parent  # src/ -> repo root
 _TOML_PATH = _ROOT / "settings.default.toml"
@@ -171,6 +172,33 @@ def plugin_settings(caller_file: str, *sections: str) -> dict:
     return merged
 
 
+def max_tokens_setting(settings: dict, *, fallback: int, where: str) -> MaxTokens:
+    """Return a section's response-length setting: a number of tokens, or "max".
+
+    "max" asks each model for the longest answer it can give, so one setting
+    suits every model instead of being too low for some and refused by others
+    (see ``src/max_tokens.py``).
+
+    Args:
+        settings: The section, after every settings file has been applied.
+        fallback: The number to use when the section doesn't say — and, for
+                  "max", when a model's limit hasn't been found out, so that
+                  "max" never asks for less than leaving the setting alone.
+        where: Where the setting is written, for the error message
+               (e.g. ``'[translation] max_tokens'``).
+
+    Raises:
+        ValueError: If it is neither a whole number above zero nor "max".
+                    Raised while the settings are being read, so a plugin's
+                    is reported by the plugin loader rather than surfacing
+                    halfway through a job.
+    """
+    try:
+        return read_max_tokens(settings.get("max_tokens", fallback), fallback)
+    except ValueError as error:
+        raise ValueError(f"{where}: {error}") from None
+
+
 def required_models(settings: dict, key: str, *, where: str) -> list[str]:
     """Return a list of model names that a plugin ships and must therefore have.
 
@@ -226,7 +254,7 @@ def required_models(settings: dict, key: str, *, where: str) -> list[str]:
 DEFAULT_SYSTEM_PROMPT: str = _s["prompt"]["default_system_prompt"]
 PROMPT_TEMPERATURE: float = _s["prompt"]["temperature"]
 PROMPT_TOP_P: float = _s["prompt"]["top_p"]
-PROMPT_MAX_TOKENS: int = _s["prompt"]["max_tokens"]
+PROMPT_MAX_TOKENS: MaxTokens = max_tokens_setting(_s["prompt"], fallback=4000, where="[prompt] max_tokens")
 
 # ── Retry / rate limiting ──────────────────────────────────────────────────────
 PAGE_DELAY_SECONDS: float = _s["retry"]["page_delay_seconds"]

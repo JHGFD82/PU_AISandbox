@@ -17,7 +17,8 @@ for them, commented out, ready to uncomment — see
 """
 
 from src.runtime.model_role import ModelRole
-from src.settings import plugin_settings, required_models
+from src.max_tokens import MaxTokens
+from src.settings import max_tokens_setting, plugin_settings, required_models
 
 _s = plugin_settings(__file__, "translation", "image_translation")
 _translation = _s["translation"]
@@ -26,12 +27,16 @@ _image_translation = _s["image_translation"]
 # ── Translation ────────────────────────────────────────────────────────────────
 TRANSLATION_TEMPERATURE: float = _translation.get("temperature", 0.5)
 TRANSLATION_TOP_P: float = _translation.get("top_p", 0.5)
-TRANSLATION_MAX_TOKENS: int = _translation.get("max_tokens", 4000)
+TRANSLATION_MAX_TOKENS: MaxTokens = max_tokens_setting(
+    _translation, fallback=4000, where="[translation] max_tokens",
+)
 CONTEXT_PERCENTAGE: float = _translation.get("context_percentage", 0.65)
 
 # ── Image translation ──────────────────────────────────────────────────────────
 IMAGE_TRANSLATION_TEMPERATURE: float = _image_translation.get("temperature", 0.3)
-IMAGE_TRANSLATION_MAX_TOKENS: int = _image_translation.get("max_tokens", 8000)
+IMAGE_TRANSLATION_MAX_TOKENS: MaxTokens = max_tokens_setting(
+    _image_translation, fallback=8000, where="[image_translation] max_tokens",
+)
 
 # ── Which models each job should use ──────────────────────────────────────────
 # Best first. More than one on purpose: providers retire models, and a second

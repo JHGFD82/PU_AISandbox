@@ -232,6 +232,9 @@ Read them in `src/settings.py` by walking up from `__file__` to the nearest `set
 import tomllib
 from pathlib import Path
 
+from src.max_tokens import MaxTokens
+from src.settings import max_tokens_setting
+
 _PLUGIN_SECTIONS = ("myplugin",)
 
 
@@ -251,7 +254,10 @@ def _load_settings() -> dict:
 _s = _load_settings().get("myplugin", {})
 
 MYPLUGIN_TEMPERATURE: float = _s.get("temperature", 0.5)
-MYPLUGIN_MAX_TOKENS: int = _s.get("max_tokens", 4000)
+# A number, or "max" for the longest answer the model can give. Read it this
+# way rather than with _s.get() so "max" is understood and a mistyped value is
+# reported; pass the result straight to _resolve_sampling_params().
+MYPLUGIN_MAX_TOKENS: MaxTokens = max_tokens_setting(_s, fallback=4000, where="[myplugin] max_tokens")
 ```
 
 Register it as `pu_plugin.myplugin.settings` and your constants become importable from `src.settings` — `src/settings.py`'s `__getattr__` searches every registered `pu_plugin.*.settings` module:

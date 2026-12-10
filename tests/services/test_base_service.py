@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import src.models.catalog as catalog_module
+from src.max_tokens import ModelMaximum
 from src.services.base_service import BaseService
 from src.services.api_errors import APISignal
 
@@ -559,6 +560,51 @@ class TestResolveSamplingParams:
         assert temp == 0.9
         assert top_p == 0.95
         assert max_tok == 500  # _make_svc patches get_model_max_completion_tokens to return default
+
+
+class TestMaxTokensFor:
+    """_max_tokens_for(): -M wins over the setting, and either may be "max"."""
+
+    @pytest.fixture()
+    def limits(self, monkeypatch):
+        known = {"gpt-4o": 16384}
+        monkeypatch.setattr("src.services.base_service.get_model_max_output_tokens", known.get)
+        monkeypatch.setattr(catalog_module, "get_model_max_output_tokens", known.get)
+        monkeypatch.setattr(catalog_module, "get_model_max_completion_tokens", lambda m, d: d)
+
+    def test_a_max_setting_asks_for_the_models_limit(self, monkeypatch, limits):
+        svc = _make_svc(monkeypatch)
+        assert svc._max_tokens_for("gpt-4o", ModelMaximum(4000)) == 16384
+
+    def test_dash_m_max_asks_for_the_models_limit(self, monkeypatch, limits):
+        svc = _make_svc(monkeypatch, custom_max_tokens=ModelMaximum())
+        assert svc._max_tokens_for("gpt-4o", 4000) == 16384
+
+    def test_dash_m_max_falls_back_to_the_services_number(self, monkeypatch, limits):
+        svc = _make_svc(monkeypatch, custom_max_tokens=ModelMaximum())
+        assert svc._max_tokens_for("gemini", 8000) == 8000
+
+    def test_dash_m_max_falls_back_to_the_number_behind_a_max_setting(self, monkeypatch, limits):
+        svc = _make_svc(monkeypatch, custom_max_tokens=ModelMaximum())
+        assert svc._max_tokens_for("gemini", ModelMaximum(8000)) == 8000
+
+    def test_a_number_given_with_dash_m_wins_over_a_max_setting(self, monkeypatch, limits):
+        svc = _make_svc(monkeypatch, custom_max_tokens=500)
+        assert svc._max_tokens_for("gpt-4o", ModelMaximum(4000)) == 500
+
+    def test_an_unknown_limit_is_said_once(self, monkeypatch, limits, caplog):
+        svc = _make_svc(monkeypatch)
+        with caplog.at_level(logging.WARNING):
+            svc._max_tokens_for("gemini", ModelMaximum(4000))
+            svc._max_tokens_for("gemini", ModelMaximum(4000))
+        said = [r for r in caplog.records if "test-model gemini" in r.getMessage()]
+        assert len(said) == 1
+
+    def test_a_known_limit_says_nothing(self, monkeypatch, limits, caplog):
+        svc = _make_svc(monkeypatch)
+        with caplog.at_level(logging.WARNING):
+            svc._max_tokens_for("gpt-4o", ModelMaximum(4000))
+        assert not caplog.records
 
 
 

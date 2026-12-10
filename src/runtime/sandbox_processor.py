@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Optional, TypedDict
 
 from ..config import get_api_key
 from ..errors import CLIError
+from ..max_tokens import MaxTokens
 from ..output.file_output import FileOutputHandler
 from ..processors.image_processor import ImageProcessor
 from ..processors.pdf_processor import PDFProcessor
@@ -35,7 +36,7 @@ class _SvcKwargs(TypedDict, total=False):
     model: Optional[str]
     temperature: Optional[float]
     top_p: Optional[float]
-    max_tokens: Optional[int]
+    max_tokens: Optional[MaxTokens]
 
 
 def _discover_plugin_mixins() -> tuple[type, ...]:
@@ -191,7 +192,7 @@ class SandboxProcessor(*_discover_plugin_mixins(), _FileTypeMixin, _CommandMixin
 
     def __init__(self, professor_name: str, model: Optional[str] = None,
                  temperature: Optional[float] = None, top_p: Optional[float] = None,
-                 max_tokens: Optional[int] = None,
+                 max_tokens: Optional[MaxTokens] = None,
                  api_config: Optional["APIConfig"] = None):
         """Set up a processor for one professor's request.
 
@@ -216,7 +217,8 @@ class SandboxProcessor(*_discover_plugin_mixins(), _FileTypeMixin, _CommandMixin
             max_tokens: The maximum response length, in tokens (tokens are
                         the unit AI providers use to measure text length,
                         roughly one token per word), overriding the model's
-                        default. ``None`` uses the default.
+                        default — or "max", the longest answer the model can
+                        give. ``None`` uses the default.
             api_config: An explicit alternate-endpoint configuration to use
                         instead of the sandbox's normal endpoint. ``None``
                         with a colon-syntax ``model`` resolves this

@@ -1597,6 +1597,18 @@ class TestTheResponseLengthBox:
         assert 'replace(/[,\\s_]/g, "")' in parse
         assert "parseInt" not in parse
 
+    def test_max_is_read_as_the_word(self):
+        parse = self._function(self._script(), "parseTokenCount")
+        assert 'if (digits.toLowerCase() === "max") return "max";' in parse
+        assert parse.index('"max"') < parse.index("Number(digits) < 1")
+
+    def test_the_box_offers_letters_on_a_phone(self):
+        """inputmode="numeric" brings up a keypad with no way to type "max"."""
+        page = self._script()
+        box = page[page.index('id="sampling-max-tokens"'):]
+        box = box[:box.index(">")]
+        assert "numeric" not in box
+
     def test_the_box_is_not_read_with_parseint(self):
         reading = self._function(self._script(), "readSamplingInputs")
         assert "parseInt" not in reading

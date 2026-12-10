@@ -29,6 +29,7 @@ except ImportError:
 
 from .config import normalize_netid
 from .errors import CLIError
+from .max_tokens import MaxTokens, read_max_tokens
 from .runtime import ModePlugin, handle_info_commands, load_plugins
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,19 @@ def setup_logging(verbose: bool = False) -> None:
     logging.basicConfig(level=level, format='%(asctime)s - %(levelname)s - %(message)s')
 
 
+def _max_tokens_flag(text: str) -> MaxTokens:
+    """Read what was typed after ``-M``: a number of tokens, or "max".
+
+    Raises:
+        argparse.ArgumentTypeError: If it is neither, so argparse can say so
+                                    alongside the command's usage line.
+    """
+    try:
+        return read_max_tokens(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
 def add_common_flags(parser: argparse.ArgumentParser) -> None:
     """Attach the standard set of flags that every command supports to a subcommand's argument parser.
 
@@ -99,7 +113,8 @@ def add_common_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('-m', '--model', dest='model', type=str, help='Model to use (e.g., gpt-4o, gpt-4o-mini)')
     parser.add_argument('-t', '--temperature', dest='temperature', type=float, default=None, help='Sampling temperature override (0.0–2.0)')
     parser.add_argument('-T', '--top-p', dest='top_p', type=float, default=None, help='Nucleus sampling top-p override (0.0–1.0)')
-    parser.add_argument('-M', '--max-tokens', dest='max_tokens', type=int, default=None, help='Maximum response tokens (overrides the sandbox setting)')
+    parser.add_argument('-M', '--max-tokens', dest='max_tokens', type=_max_tokens_flag, default=None, metavar='N|max',
+                        help='Maximum response tokens, or "max" for the longest answer the model can give (overrides the sandbox setting)')
     parser.add_argument('--dry-run', dest='dry_run', action='store_true', help='Print the prompt(s) that would be sent without making any API calls')
 
 

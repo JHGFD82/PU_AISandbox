@@ -12,6 +12,8 @@ import logging
 import os
 from typing import Any, Optional, Tuple
 
+from ..max_tokens import MaxTokens
+
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +165,7 @@ class _CommandMixin:
     @staticmethod
     def _dry_run_display(model: str, system_prompt: str, user_prompt: str, note: Optional[str] = None,
                          temperature: Optional[float] = None, top_p: Optional[float] = None,
-                         max_tokens: Optional[int] = None) -> None:
+                         max_tokens: Optional[MaxTokens] = None) -> None:
         """Print a formatted preview of what would be sent to the AI, without making any API call.
 
         Shows the model name, any sampling overrides, and the full system and

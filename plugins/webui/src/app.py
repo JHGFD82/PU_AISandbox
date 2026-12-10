@@ -62,8 +62,8 @@ from dataclasses import asdict
 from src import settings_store
 from src.config import load_professor_config
 from src.errors import CLIError
+from src.max_tokens import read_max_tokens
 from src.models import (
-    get_model_max_completion_tokens,
     get_model_max_output_tokens,
     model_company,
     model_endpoint,
@@ -73,6 +73,7 @@ from src.models import (
     models_in_reading_order,
     refresh_model_makers,
     resolve_model,
+    response_cap,
     sync_endpoint_models,
 )
 from src.runtime.info_commands import list_optional_settings, setting_is_set
@@ -272,7 +273,8 @@ class ChatBody(BaseModel):
     # which the front end sends as an explicit None.
     temperature: float | None = None
     top_p: float | None = None
-    max_tokens: int | None = None
+    # A number of tokens, or "max" for the longest answer the model can give.
+    max_tokens: int | str | None = None
     # Standing instructions for this conversation. Applied on the same
     # one-sided terms as the three above: whatever the options panel is
     # showing is what gets stored, so blanking the box clears it.
@@ -488,6 +490,29 @@ def _sse_response(events) -> StreamingResponse:
         # regardless.
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def _conversation_max_tokens(value: int | str | None) -> int | str | None:
+    """Check the response length sent for a conversation and put it the way it is kept.
+
+    Args:
+        value: What the options panel sent: a number, the word "max" in any
+               capitals, or ``None`` for nothing chosen.
+
+    Returns:
+        The number, ``"max"``, or ``None``.
+
+    Raises:
+        HTTPException: 400 if it is none of those, with a message saying what
+                       is allowed.
+    """
+    if value is None:
+        return None
+    try:
+        chosen = read_max_tokens(value)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return chosen if isinstance(chosen, int) else str(chosen)
 
 
 def _as_the_catalog_knows_it(model: str) -> str:
@@ -1143,7 +1168,9 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
                 "default_sampling": {
                     "temperature": PROMPT_TEMPERATURE,
                     "top_p": PROMPT_TOP_P,
-                    "max_tokens": PROMPT_MAX_TOKENS,
+                    # "max" shown as the word; the model's own figure is
+                    # max_response_tokens in /api/models.
+                    "max_tokens": str(PROMPT_MAX_TOKENS),
                 },
             },
         )
@@ -1705,7 +1732,9 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
                 # appears in the answer, so they carry a larger one; shown
                 # because a person choosing a model for a long piece of work
                 # has no other way to find out.
-                "max_response_tokens": get_model_max_completion_tokens(m, PROMPT_MAX_TOKENS),
+                # With the setting at "max", that is the model's own limit
+                # wherever testing found one.
+                "max_response_tokens": response_cap(m, PROMPT_MAX_TOKENS),
                 # The most it *can* write, where testing found out — what the
                 # Max button beside a response-length box fills in. None where
                 # the provider never said, and then there is no button.
@@ -2475,7 +2504,7 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
         # only ever being able to add one.
         conv.temperature = body.temperature
         conv.top_p = body.top_p
-        conv.max_tokens = body.max_tokens
+        conv.max_tokens = _conversation_max_tokens(body.max_tokens)
         # Unlike the three above, this is changed only when the request
         # actually mentions it. Those are numbers the options panel always
         # sends, so treating "absent" as "clear it" costs nothing; standing
@@ -2577,7 +2606,7 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
             try:
                 sandbox = SandboxProcessor(
                     professor, model=conv.model,
-                    temperature=conv.temperature, top_p=conv.top_p, max_tokens=conv.max_tokens,
+                    temperature=conv.temperature, top_p=conv.top_p, max_tokens=conv.max_tokens_setting(),
                 )
                 # Passed on every turn, not just the first. The model is given
                 # the conversation afresh each time and remembers nothing of its

@@ -30,9 +30,10 @@ import shutil
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Union
 
 from src.file_writing import write_in_one_step
+from src.max_tokens import MaxTokens, read_max_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -329,18 +330,25 @@ def effective_sampling(conversation: "Conversation") -> dict[str, Any]:
     """
     # Imported here rather than at the top: this module is the plain store for
     # conversations, and it should not drag the model catalog in on import.
-    from src.models.catalog import get_model_max_completion_tokens, within_output_limit
+    from src.max_tokens import number_behind
+    from src.models.catalog import response_cap, within_output_limit
     from src.settings import PROMPT_MAX_TOKENS, PROMPT_TEMPERATURE, PROMPT_TOP_P
 
-    if conversation.max_tokens is not None:
-        max_tokens: Any = conversation.max_tokens
+    chosen = conversation.max_tokens_setting()
+    if isinstance(chosen, int):
+        max_tokens: Any = chosen
     else:
+        # Nothing chosen here, or "max": either way the number depends on the
+        # model, and for "max" on a model whose limit isn't known, on the
+        # sandbox's own figure.
+        setting = PROMPT_MAX_TOKENS if chosen is None else chosen
         try:
-            max_tokens = get_model_max_completion_tokens(conversation.model, PROMPT_MAX_TOKENS)
+            max_tokens = response_cap(conversation.model, setting,
+                                      fallback=number_behind(PROMPT_MAX_TOKENS))
         except Exception:
             # A model no longer in the catalog still had a conversation; the
             # sandbox's own figure is what it would fall back to.
-            max_tokens = PROMPT_MAX_TOKENS
+            max_tokens = number_behind(PROMPT_MAX_TOKENS)
     try:
         # What is actually sent: a cap above the model's limit is lowered to it.
         max_tokens = within_output_limit(conversation.model, max_tokens)
@@ -386,9 +394,13 @@ class Conversation:
         top_p: This conversation's nucleus-sampling override (``0.0``-``1.0``),
                or ``None`` for the sandbox's own. Same persistence and
                model-support caveat as ``temperature``.
-        max_tokens: This conversation's response-length cap override, or
-                    ``None`` for the sandbox's own, which for this one is
-                    whatever the catalog says the model can manage. Same
+        max_tokens: This conversation's response-length cap override — a
+                    number of tokens, or the word ``"max"`` for the longest
+                    answer the model can give — or ``None`` for the sandbox's
+                    own, which for this one is whatever the catalog says the
+                    model can manage. Kept as the word rather than as a
+                    ``ModelMaximum`` so the conversation file stays plain
+                    JSON; ``max_tokens_setting()`` reads it. Same
                     persistence as
                     ``temperature``, but (unlike temperature/top-p) every
                     model accepts a max-tokens cap of some kind.
@@ -414,8 +426,26 @@ class Conversation:
     active_job_id: Optional[str] = None
     temperature: Optional[float] = None
     top_p: Optional[float] = None
-    max_tokens: Optional[int] = None
+    max_tokens: Optional[Union[int, str]] = None
     system_prompt: Optional[str] = None
+
+    def max_tokens_setting(self) -> Optional[MaxTokens]:
+        """Return this conversation's response-length choice as the sandbox works with it.
+
+        Returns:
+            A number of tokens, a ``ModelMaximum`` for "max" (carrying no
+            number of its own, so the sandbox's ``[prompt]`` figure stands in
+            for a model whose limit isn't known), or ``None`` if nothing was
+            chosen. Also ``None`` for anything else found in the file, which
+            only hand-editing could put there — the sandbox's own setting is a
+            safer reading of that than an error on every message.
+        """
+        if self.max_tokens is None:
+            return None
+        try:
+            return read_max_tokens(self.max_tokens)
+        except ValueError:
+            return None
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)

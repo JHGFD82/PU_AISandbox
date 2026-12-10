@@ -17,7 +17,7 @@
 [prompt]
 temperature = 0.7          # More creative than translation — suitable for open-ended prompts
 top_p = 1.0                # Full nucleus sampling
-max_tokens = 4000
+max_tokens = 4000          # Or "max": the longest answer the chosen model can give
 default_system_prompt = "You are a helpful assistant."
 
 [retry]

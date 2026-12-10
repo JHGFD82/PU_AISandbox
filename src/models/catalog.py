@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ..file_writing import write_in_one_step
+from ..max_tokens import MaxTokens, ModelMaximum, number_behind
 
 
 MODEL_CATALOG_FILE = "model_catalog.json"
@@ -865,6 +866,42 @@ def within_output_limit(model: str, max_tokens: int) -> int:
     """
     limit = get_model_max_output_tokens(model)
     return min(max_tokens, limit) if limit is not None else max_tokens
+
+
+def response_cap(model: str, setting: MaxTokens, fallback: Optional[int] = None) -> int:
+    """Return the response-length cap a setting means for one particular model.
+
+    A number stands for itself, unless the catalog gives this model a larger
+    allowance of its own (see ``get_model_max_completion_tokens()``). "max"
+    stands for the longest answer the model can give, where testing has found
+    that out, and otherwise for the number behind the "max".
+
+    Args:
+        model: The model name as the catalog holds it.
+        setting: A response-length setting — a number of tokens, or "max".
+        fallback: The number to use for "max" when the model's ceiling isn't
+                  known and the "max" carries no number of its own (as with
+                  ``-M max``). Ignored otherwise.
+
+    Returns:
+        The number of tokens to ask for.
+
+    Raises:
+        ValueError: If *setting* is "max", the model's ceiling isn't known,
+                    and no number was given to use instead. Reaching this is
+                    a mistake in the code, not in anyone's settings.
+    """
+    if isinstance(setting, ModelMaximum):
+        limit = get_model_max_output_tokens(model)
+        if limit is not None:
+            return limit
+        number = number_behind(setting)
+        if number is None:
+            number = fallback
+        if number is None:
+            raise ValueError(f"No response length to use for {model} in place of \"max\".")
+        return get_model_max_completion_tokens(model, number)
+    return get_model_max_completion_tokens(model, setting)
 
 
 

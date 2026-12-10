@@ -349,3 +349,26 @@ class TestReadingAFormField:
             field_int({"x": "big"}, "x", "font size")
         with pytest.raises(CLIError, match="temperature 'warm' — must be a number"):
             field_float({"x": "warm"}, "x", "temperature")
+
+
+class TestReadingTheResponseLengthBox:
+
+    def test_blank_is_none(self):
+        from src.runtime.ui_action import field_max_tokens
+        assert field_max_tokens({"max_tokens": "  "}) is None
+        assert field_max_tokens({}) is None
+
+    def test_a_number_written_the_way_people_write_it(self):
+        from src.runtime.ui_action import field_max_tokens
+        assert field_max_tokens({"max_tokens": "16,000"}) == 16000
+
+    def test_max_in_any_capitals(self):
+        from src.max_tokens import ModelMaximum
+        from src.runtime.ui_action import field_max_tokens
+        assert field_max_tokens({"max_tokens": "Max"}) == ModelMaximum()
+
+    def test_anything_else_says_what_is_allowed(self):
+        from src.errors import CLIError
+        from src.runtime.ui_action import field_max_tokens
+        with pytest.raises(CLIError, match="not a response length"):
+            field_max_tokens({"max_tokens": "lots"})
