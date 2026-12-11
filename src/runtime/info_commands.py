@@ -412,6 +412,15 @@ def _handle_settings_command(args: argparse.Namespace) -> None:
     if sub == 'test-model':
         _settings_test_model(args)
         return
+    if sub == 'update-pricing':
+        _settings_update_pricing()
+        return
+    if sub == 'update-catalog':
+        _settings_update_pricing()
+        args.model = None
+        args.remove_missing = True
+        _settings_test_model(args)
+        return
 
     raise CLIError(
         "No settings subcommand specified.\n"
@@ -420,7 +429,9 @@ def _handle_settings_command(args: argparse.Namespace) -> None:
         "       python main.py settings list\n"
         "       python main.py settings export-shared\n"
         "       python main.py settings model-quirks [MODEL]\n"
-        "       python main.py settings test-model [MODEL]"
+        "       python main.py settings test-model [MODEL]\n"
+        "       python main.py settings update-pricing\n"
+        "       python main.py settings update-catalog"
     )
 
 
@@ -630,6 +641,27 @@ def _settings_test_model(args: argparse.Namespace) -> None:
             print("  python main.py settings test-model --remove-missing")
 
     print(f"\n{changed} of {len(targets)} updated.")
+    print("=" * 60)
+
+
+def _settings_update_pricing() -> None:
+    """Fetch today's price for every model in the catalog and save it.
+
+    Prices come from PortKey, the service Princeton uses to reach AI providers.
+    A model whose price cannot be fetched keeps the price it had.
+    """
+    from ..console import print_banner
+    from ..models import update_all_pricing
+
+    print_banner("UPDATING PRICES")
+    result = update_all_pricing()
+    for name in result["changed"]:
+        print(f"  {name}: price updated")
+    for name, reason in result["failed"]:
+        print(f"  {name}: kept its old price — {reason}")
+    print(f"\n{len(result['changed'])} changed, {len(result['unchanged'])} already current, "
+          f"{len(result['failed'])} could not be checked, "
+          f"{len(result['skipped'])} have no published price.")
     print("=" * 60)
 
 

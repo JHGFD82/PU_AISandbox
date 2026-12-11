@@ -248,3 +248,29 @@ class TestASweepOfTheCatalog:
         _settings_test_model(_args(remove_missing=True))
         assert "Removed 1: gpt-4o" in capsys.readouterr().out
         assert "gpt-4o" not in sweep.saves[-1]
+
+
+class TestUpdatingTheWholeCatalog:
+    """`settings update-pricing` and `settings update-catalog`."""
+
+    def test_update_pricing_reports_what_changed(self, capsys):
+        from src.runtime.info_commands import _handle_settings_command
+        result = {"changed": ["gpt-4o"], "unchanged": ["a"], "failed": [("b", "boom")],
+                  "skipped": ["c"]}
+        with patch("src.models.update_all_pricing", return_value=result):
+            _handle_settings_command(argparse.Namespace(settings_subcommand="update-pricing"))
+        out = capsys.readouterr().out
+        assert "gpt-4o: price updated" in out
+        assert "b: kept its old price — boom" in out
+        assert "1 changed, 1 already current, 1 could not be checked, 1 have no published price" in out
+
+    def test_update_catalog_updates_prices_then_tests_everything_and_removes_gone_models(self):
+        from src.runtime.info_commands import _handle_settings_command
+        args = argparse.Namespace(settings_subcommand="update-catalog", professor="jh43")
+        order = []
+        with patch("src.runtime.info_commands._settings_update_pricing",
+                   side_effect=lambda: order.append("pricing")), \
+             patch("src.runtime.info_commands._settings_test_model",
+                   side_effect=lambda a: order.append(("test", a.model, a.remove_missing))):
+            _handle_settings_command(args)
+        assert order == ["pricing", ("test", None, True)]

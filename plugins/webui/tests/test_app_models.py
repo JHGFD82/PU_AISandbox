@@ -350,3 +350,22 @@ class TestAddingAModelSaysWhatItIsDoing:
         assert events[0]["type"] == "done"
         assert events[0]["already"] is True
         assert events[0]["model"] == "gpt-4o"
+
+
+class TestUpdatingPricesFromTheBrowser:
+    def test_it_needs_an_unlocked_session(self, client):
+        assert client.post("/api/settings/models-update-pricing").status_code == 401
+
+    def test_it_reports_what_changed_and_what_could_not_be_checked(self, unlocked_client):
+        from unittest.mock import patch
+        result = {"changed": ["a"], "unchanged": ["b"], "failed": [("c", "no pricing")],
+                  "skipped": []}
+        with patch("src.models.update_all_pricing", return_value=result):
+            body = unlocked_client.post("/api/settings/models-update-pricing").json()
+        assert body["changed"] == ["a"]
+        assert body["failed"] == [{"model": "c", "reason": "no pricing"}]
+
+    def test_the_page_has_both_buttons(self):
+        html = (WEBUI_SRC / "templates" / "settings.html").read_text()
+        assert 'id="test-all-models-btn"' in html
+        assert 'id="update-pricing-btn"' in html

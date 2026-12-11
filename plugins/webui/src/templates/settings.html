@@ -399,6 +399,11 @@
         <strong>There are no models available.</strong>
       </p>
       <div id="models-list"></div>
+      <div class="actions after-a-list">
+        <button type="button" class="secondary" id="test-all-models-btn">Test all</button>
+        <button type="button" class="secondary" id="update-pricing-btn">Update pricing</button>
+      </div>
+      <p class="hint" id="models-bulk-status" hidden></p>
       <form id="add-model-form" class="after-a-list">
         <h3>Adding a new model</h3>
         <p class="hint field-note">Refer to the <a href="https://princeton.service-now.com/service?id=kb_article_view&amp;sysparm_article=KB0014337" target="_blank" rel="noopener">Princeton University AI Sandbox Service</a> article on Service Now for the list of models available in the AI Sandbox. Model names are constructed with both provider and model name, separated by a slash — for example:</p>
@@ -1309,6 +1314,58 @@ document.getElementById("models-list").addEventListener("click", async (ev) => {
     await api(`/api/settings/models/${encodeURIComponent(name)}`, { method: "DELETE" });
     await loadModels();
   } catch (e) { alert("Could not remove that model: " + readableError(e)); }
+});
+
+// Test all: the same per-model test the row buttons use, one after another.
+// A model the provider says no longer exists (410) is taken out, which is the
+// "update the whole catalog" behaviour the command line has with --remove-missing.
+document.getElementById("test-all-models-btn").addEventListener("click", async (ev) => {
+  const button = ev.currentTarget;
+  const status = document.getElementById("models-bulk-status");
+  const professor = addModelProfessor;
+  if (!professor) { alert("Add a professor first — testing a model needs an API key."); return; }
+  const names = [...document.querySelectorAll("[data-test-model]")].map(b => b.dataset.testModel);
+  if (!names.length) return;
+  if (!confirm(`Test all ${names.length} models and remove any that no longer exist?\n\nThis costs a fraction of a cent per model and may take a few minutes.`)) return;
+  button.disabled = true;
+  status.hidden = false;
+  const removed = [], unreachable = [];
+  for (let i = 0; i < names.length; i++) {
+    status.textContent = `Testing ${names[i]} (${i + 1} of ${names.length})…`;
+    try {
+      await api(`/api/settings/models/${encodeURIComponent(names[i])}/test`,
+                { method: "POST", body: JSON.stringify({ professor }) });
+    } catch (e) {
+      if (/no longer exists/.test(readableError(e))) {
+        try {
+          await api(`/api/settings/models/${encodeURIComponent(names[i])}`, { method: "DELETE" });
+          removed.push(names[i]);
+        } catch (_) { unreachable.push(names[i]); }
+      } else { unreachable.push(names[i]); }
+    }
+  }
+  button.disabled = false;
+  await loadModels();
+  status.textContent = `Tested ${names.length} models.`
+    + (removed.length ? ` Removed (no longer exist): ${removed.join(", ")}.` : "")
+    + (unreachable.length ? ` Could not be tested: ${unreachable.join(", ")}.` : "");
+});
+
+document.getElementById("update-pricing-btn").addEventListener("click", async (ev) => {
+  const button = ev.currentTarget;
+  const status = document.getElementById("models-bulk-status");
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = "Fetching current prices…";
+  try {
+    const r = await api("/api/settings/models-update-pricing", { method: "POST" });
+    await loadModels();
+    status.textContent = `${r.changed.length} changed, ${r.unchanged.length} already current`
+      + (r.failed.length ? `; could not check ${r.failed.map(f => f.model).join(", ")} (old prices kept)` : "")
+      + ".";
+  } catch (e) {
+    status.textContent = "Could not update prices: " + readableError(e);
+  } finally { button.disabled = false; }
 });
 
 document.getElementById("add-model-form").addEventListener("submit", async (ev) => {

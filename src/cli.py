@@ -308,6 +308,22 @@ def _build_settings_subparser(subparsers: argparse._SubParsersAction) -> None:
         help="Also take out models the provider says no longer exist",
     )
 
+    update_pricing = settings_sub.add_parser(
+        'update-pricing',
+        help="Fetch current prices for every model in the catalog",
+    )
+    _add_debug_flags(update_pricing)
+
+    update_catalog = settings_sub.add_parser(
+        'update-catalog',
+        help="Update prices, test every model, and remove models that no longer exist",
+    )
+    _add_debug_flags(update_catalog)
+    update_catalog.add_argument(
+        '--professor', type=str, default=None,
+        help="Whose API key to test with (default: the only one, if there is only one)",
+    )
+
     list_parser = settings_sub.add_parser(
         'list', help='List optional settings.toml values and whether each is currently set',
     )
@@ -450,6 +466,8 @@ def _available_commands_hint(plugins: dict[str, ModePlugin]) -> str:
         "  settings add-professor               Add someone and take their API key",
         "  settings list                        Which optional settings are set (never their values)",
         "  settings test-model [MODEL]          Find out what a model can do, and record it",
+        "  settings update-pricing              Fetch current prices for every model",
+        "  settings update-catalog              Prices, tests, and removal of models that are gone",
         "  settings model-quirks [MODEL]        What models have refused; forget it to re-learn",
         "  settings export-shared               Build a settings file for a group to follow",
         "",
