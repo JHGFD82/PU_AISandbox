@@ -64,6 +64,12 @@ class TestRun:
         built.assert_called_once_with("heller", model="gpt-4o", temperature=0.2, top_p=0.9, max_tokens=500)
         sandbox.translate_custom_text.assert_called_once()
 
+    def test_a_language_typed_in_by_name_is_translated_by_that_name(self, built, sandbox):
+        args = _args(language_code=("other:Latin", "en"), custom_text=True, command="translate")
+        plugin_mod.plugin.run(args, "heller", None, None, None, None)
+        call = sandbox.translate_custom_text.call_args
+        assert "Latin" in call.args and "English" in call.args
+
     def test_a_single_language_is_not_a_pair(self, built):
         with pytest.raises(CLIError, match="language pair"):
             plugin_mod.plugin.run(_args(language_code="en"), "heller", None, None, None, None)

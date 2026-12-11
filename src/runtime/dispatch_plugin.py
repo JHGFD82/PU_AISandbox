@@ -258,6 +258,11 @@ class DispatchPlugin:
             )
 
         owner = self.source_registry.get(source_token)
+        if owner is None and _is_typed_language(source_token):
+            # A language typed in by name (``other:Latin``) that no plugin
+            # registered: no extension was written for it, so the base plugin
+            # runs it with its general instructions.
+            owner = self._primary
         if owner is None:
             available = ", ".join(sorted(self.source_registry))
             raise CLIError(
@@ -301,6 +306,13 @@ class DispatchPlugin:
         args._peer_guidance = peer_guidance  # type: ignore[attr-defined]
 
         owner.run(args, professor, model, temperature, top_p, max_tokens)
+
+
+def _is_typed_language(token: str) -> bool:
+    """Say whether *token* is a language the person typed in by name (so no plugin registered it)."""
+    from src.config import CUSTOM_LANGUAGE_PREFIX, TypedLanguageName
+
+    return isinstance(token, TypedLanguageName) or token.lower().startswith(CUSTOM_LANGUAGE_PREFIX)
 
 
 def _ask_for_peer_guidance(plugin: object, token: str,

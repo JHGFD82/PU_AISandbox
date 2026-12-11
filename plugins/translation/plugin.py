@@ -194,7 +194,7 @@ _register(
 # These resolve because the main PU_AISandbox root is on sys.path at runtime.
 
 from src.cli import add_common_flags, add_notes_flags           # noqa: E402
-from src.config import parse_language_code, LANGUAGE_MAP, register_language    # noqa: E402
+from src.config import parse_language_code, register_language, resolve_language_field    # noqa: E402
 from src.errors import CLIError                                    # noqa: E402
 from src.settings import (  # noqa: E402
     IMAGE_TRANSLATION_ROLE,
@@ -807,8 +807,8 @@ class TranslationPlugin:
         if not isinstance(language_code, tuple) or len(language_code) != 2:
             raise CLIError("Translation requires a language pair (e.g. jp-en).")
         source_code, target_code = language_code
-        source_language = LANGUAGE_MAP[source_code]
-        target_language = LANGUAGE_MAP[target_code]
+        source_language = resolve_language_field(source_code, "source language")
+        target_language = resolve_language_field(target_code, "target language")
 
         # Apply any destination-side peer guidance injected by DispatchPlugin.
         # (args._peer_guidance is set by DispatchPlugin.run() when the target
@@ -911,11 +911,7 @@ class TranslationPlugin:
         from src.runtime.sandbox_processor import SandboxProcessor
 
         def _resolve_language(code: str, field_label: str) -> str:
-            normalized = (code or "").strip().lower()
-            if normalized not in LANGUAGE_MAP:
-                valid = ", ".join(sorted(LANGUAGE_MAP.keys()))
-                raise CLIError(f"Invalid {field_label} '{code}'. Use one of: {valid}.")
-            return LANGUAGE_MAP[normalized]
+            return resolve_language_field(code, field_label)
 
         target_code_raw = fields.get("target_language", "")
         source_language = _resolve_language(fields.get("source_language", ""), "source language")
@@ -1083,8 +1079,10 @@ class TranslationPlugin:
         from src.runtime.sandbox_processor import SandboxProcessor
 
         def _lang_name(code: object) -> str:
-            normalized = str(code or "").strip().lower()
-            return LANGUAGE_MAP.get(normalized, "the selected language")
+            try:
+                return resolve_language_field(code)
+            except CLIError:
+                return "the selected language"
 
         source_language = _lang_name(fields.get("source_language"))
         target_language = _lang_name(fields.get("target_language"))

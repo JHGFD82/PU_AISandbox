@@ -93,7 +93,7 @@ _register(
 # when running from that repo's root directory.
 
 from src.cli import add_common_flags, add_notes_flags           # noqa: E402
-from src.config import parse_single_language_code, register_language, LANGUAGE_MAP  # noqa: E402
+from src.config import parse_single_language_code, register_language, resolve_language_field  # noqa: E402
 from src.errors import CLIError                                    # noqa: E402
 from src.settings import (  # noqa: E402
     OCR_MAX_TOKENS,
@@ -530,11 +530,11 @@ class TranscriptionPlugin:
 
         from src.runtime.sandbox_processor import SandboxProcessor
 
+        target_language = resolve_language_field(fields.get("target_language"), "target language")
+        # What an extension plugin is looked up by below. A language typed in
+        # by hand ("other:Latin") matches none, which is right: no extension
+        # was written for it.
         code = (fields.get("target_language") or "").strip().lower()
-        if code not in LANGUAGE_MAP:
-            valid = ", ".join(sorted(LANGUAGE_MAP.keys()))
-            raise CLIError(f"Invalid target language '{fields.get('target_language')}'. Use one of: {valid}.")
-        target_language = LANGUAGE_MAP[code]
 
         file_path = fields.get("file_path")
         if not file_path:
@@ -655,8 +655,11 @@ class TranscriptionPlugin:
         """
         from src.runtime.sandbox_processor import SandboxProcessor
 
+        try:
+            target_language = resolve_language_field(fields.get("target_language"))
+        except CLIError:
+            target_language = "the selected language"
         code = (fields.get("target_language") or "").strip().lower()
-        target_language = LANGUAGE_MAP.get(code, "the selected language")
         vertical = field_is_on(fields, "vertical")
 
         sandbox = SandboxProcessor(professor, model=model)

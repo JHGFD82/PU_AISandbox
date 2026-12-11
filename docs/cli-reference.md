@@ -250,6 +250,16 @@ python main.py jh43 translate <language-pair> [options]
 
 **Language pair:** `source-target`, e.g. `jp-en`, `zh-en`, `en-jp`. Which codes exist depends on which plugins are installed — `python main.py --help` lists the registered ones.
 
+**A language that isn't listed:** type its name after `other:` — `other:Latin`. It works on either side of a pair and on `transcribe`, and the web interface's language boxes offer the same thing as **Other (type its name)…** at the end of the list. Put quotes around a name with a space.
+
+```bash
+python main.py jh43 translate other:Latin-en -i letter.docx
+python main.py jh43 translate "other:Ancient Greek-en" -i passage.txt
+python main.py jh43 transcribe other:Latin -i page.jpg
+```
+
+The name is sent to the AI as typed, and a language with no extension plugin gets the general instructions only. Only letters, spaces and `, . ' ( ) -` are accepted, up to 60 characters.
+
 ### Input
 
 | Flag | Description |
