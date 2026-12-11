@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from . import catalog as _catalog
+from .certificates import certificate_advice
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,9 @@ def _fetch_model_pricing(provider_model: str, pricing_unit: int) -> Dict[str, An
             f"(it answered {error.code}). Trying again in a few minutes usually works."
         ) from error
     except urllib.error.URLError as error:
+        advice = certificate_advice(error)
+        if advice:
+            raise RuntimeError(advice) from error
         raise RuntimeError(
             f"Could not reach the pricing service to look up '{provider_model}': "
             f"{error.reason}. Check this computer's internet connection."
