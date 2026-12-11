@@ -38,6 +38,7 @@ The sandbox itself needs a newer Python, which this goes and finds.
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 
@@ -50,6 +51,9 @@ STAMP = os.path.join(VENV_DIR, ".requirements-stamp")
 
 MINIMUM = (3, 11)
 MINIMUM_TEXT = "3.11"
+# Where the installer from python.org puts each version it installs (Homebrew's
+# go under /opt/homebrew or /usr/local instead).
+MAC_FRAMEWORK = "/Library/Frameworks/Python.framework/Versions"
 
 # Extra settings for every program this file starts. Empty in a terminal.
 # Started from the icon on Windows, it holds the flag that stops each of them
@@ -273,22 +277,59 @@ def find_python():
     if sys.version_info[:2] >= MINIMUM:
         return sys.executable
 
-    candidates = []
-    for minor in (13, 12, 11):
-        name = "python3.%d" % minor
-        candidates.append(name)
-        candidates.append(os.path.join("/opt/homebrew/bin", name))
-        candidates.append(os.path.join("/usr/local/bin", name))
-        candidates.append(
-            "/Library/Frameworks/Python.framework/Versions/3.%d/bin/python3" % minor
-        )
-    candidates.append("python3")
-
-    for candidate in candidates:
-        found = version_of(candidate)
+    # Ask the computer what is installed rather than guessing at version
+    # numbers: whatever is there is found, however new, and nothing has to be
+    # edited when a new Python is released.
+    for candidate in sorted(_installed_pythons(), reverse=True):
+        path = candidate[2]
+        found = version_of(path)
         if found is not None and found >= MINIMUM:
-            return candidate
+            return path
     return None
+
+
+def _installed_pythons():
+    """List the Pythons installed in the usual places, as (major, minor, path).
+
+    Looks at every folder on the search path plus the Homebrew folders, for
+    programs named like ``python3.14``, and at the folders the python.org
+    installer makes (one per version). Every version at or above the minimum
+    is listed; the caller picks the newest that runs.
+    """
+    found = []
+    seen = set()
+
+    def add(major, minor, path):
+        if (major, minor) >= MINIMUM and path not in seen:
+            seen.add(path)
+            found.append((major, minor, path))
+
+    folders = os.environ.get("PATH", "").split(os.pathsep)
+    folders += ["/opt/homebrew/bin", "/usr/local/bin"]
+    for folder in folders:
+        try:
+            names = os.listdir(folder) if folder else []
+        except OSError:
+            continue
+        for name in names:
+            match = re.match(r"^python(\d+)\.(\d+)(\.exe)?$", name)
+            if match:
+                add(int(match.group(1)), int(match.group(2)),
+                    os.path.join(folder, name))
+
+    try:
+        versions = os.listdir(MAC_FRAMEWORK)
+    except OSError:
+        versions = []
+    for name in versions:
+        match = re.match(r"^(\d+)\.(\d+)$", name)
+        if match:
+            add(int(match.group(1)), int(match.group(2)),
+                os.path.join(MAC_FRAMEWORK, name, "bin", "python3"))
+
+    # A plain "python3" is the last resort: its version isn't in its name.
+    found.append((0, 0, "python3"))
+    return found
 
 
 def explain_missing_python():

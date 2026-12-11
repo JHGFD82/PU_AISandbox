@@ -889,6 +889,20 @@ def desktop_folder():
     return os.path.join(home, "Desktop")
 
 
+def icon_python():
+    """The Python the icon should be made with: the sandbox's own.
+
+    Not the one that happens to be running this. Someone who types
+    ``python3 start.py`` on a Mac is running Apple's old 3.9, even though the
+    sandbox's software was installed with a newer Python they downloaded
+    themselves, and an icon made with 3.9 would start the sandbox with the
+    wrong one. The sandbox's own environment is always the right answer, and
+    exists by the time an icon is made.
+    """
+    own = START.venv_python()
+    return own if os.path.exists(own) else sys.executable
+
+
 def shortcut_path():
     """Where the icon goes on this computer."""
     if sys.platform == "darwin":
@@ -898,10 +912,38 @@ def shortcut_path():
     return os.path.join(desktop_folder(), "pu-ai-sandbox.desktop")
 
 
+def mac_icon_is_current(target):
+    """Whether the icon already on the Desktop was made with the right Python.
+
+    Args:
+        target: Where the icon is.
+
+    Returns:
+        True if it is ours and records the Python it would be made with today.
+        False for one made with another (an icon made before the sandbox had
+        software of its own would have used whichever Python ran start.py).
+    """
+    import plistlib
+
+    try:
+        with open(os.path.join(target, "Contents", "Info.plist"), "rb") as handle:
+            info = plistlib.load(handle)
+    except Exception:
+        return False
+    return (info.get("CFBundleIdentifier") == MAC_BUNDLE_ID
+            and info.get(MAC_PYTHON_KEY) == icon_python())
+
+
 def make_shortcut_if_missing():
-    """Put the sandbox's icon on the Desktop, the first time there's reason to."""
-    if os.path.exists(shortcut_path()):
-        return
+    """Put the sandbox's icon on the Desktop, the first time there's reason to.
+
+    Also made again on a Mac if the one there was made with a different
+    Python, since that icon would start the sandbox with the wrong one.
+    """
+    target = shortcut_path()
+    if os.path.exists(target):
+        if sys.platform != "darwin" or mac_icon_is_current(target):
+            return
     made = make_shortcut()
     if made:
         say("")
@@ -933,6 +975,9 @@ def make_shortcut():
 # sandbox's folder is often in one), after "PU AI Sandbox would like to
 # access files in your Documents folder."
 MAC_FOLDER_REASON = "The sandbox's software is kept in this folder."
+# Where the icon notes which Python it was made with, so a later run can tell
+# an icon made with the wrong one from a good one.
+MAC_PYTHON_KEY = "PUSandboxPython"
 MAC_FOLDER_ACCESS = (
     "NSDocumentsFolderUsageDescription",
     "NSDesktopFolderUsageDescription",
@@ -1011,7 +1056,7 @@ def mac_applet_source():
         "double-click the icon again." % (PACKAGE, SHORTCUT_NAME))
     return "\n".join([
         "set opener to %s" % applescript_text(OPEN_SCRIPT),
-        "set python to %s" % applescript_text(sys.executable),
+        "set python to %s" % applescript_text(icon_python()),
         "try",
         '    do shell script "head -c 1 " & quoted form of opener & " >/dev/null"',
         "on error",
@@ -1062,6 +1107,7 @@ def make_mac_applet(target):
     })
     for key in MAC_FOLDER_ACCESS:
         info[key] = MAC_FOLDER_REASON
+    info[MAC_PYTHON_KEY] = icon_python()
     with open(info_path, "wb") as handle:
         plistlib.dump(info, handle)
 
@@ -1098,6 +1144,7 @@ def make_mac_script_app(target):
             "CFBundleShortVersionString": "1.0",
             "CFBundleInfoDictionaryVersion": "6.0",
             "LSUIElement": True,
+            MAC_PYTHON_KEY: icon_python(),
         }, handle)
     script = os.path.join(contents, "MacOS", "launch")
     with open(script, "w") as handle:
@@ -1105,7 +1152,7 @@ def make_mac_script_app(target):
                      "# Opens the Princeton University AI Sandbox. Made by start.py;\n"
                      "# run `python3 start.py --make-shortcut` to make it again.\n"
                      "exec /bin/sh %s %s\n"
-                     % (shlex.quote(OPEN_SCRIPT), shlex.quote(sys.executable)))
+                     % (shlex.quote(OPEN_SCRIPT), shlex.quote(icon_python())))
     os.chmod(script, 0o755)
     shutil.copyfile(os.path.join(FOLDER, "sandbox.icns"),
                     os.path.join(contents, "Resources", "sandbox.icns"))
@@ -1189,7 +1236,7 @@ def make_linux_launcher(target):
         "Categories=Education;\n"
         % (SHORTCUT_NAME,
            desktop_entry_argument(OPEN_SCRIPT),
-           desktop_entry_argument(sys.executable),
+           desktop_entry_argument(icon_python()),
            os.path.join(FOLDER, "sandbox.png"))
     )
     menu = os.path.join(os.environ.get("XDG_DATA_HOME")

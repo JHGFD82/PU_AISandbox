@@ -331,7 +331,46 @@ class TestTheIconsPlace:
         assert world.launcher.desktop_folder() == str(tmp_path / "Desktop")
 
     def test_an_icon_already_there_is_left_alone(self, world, monkeypatch, tmp_path):
+        monkeypatch.setattr(world.launcher.sys, "platform", "linux")
         monkeypatch.setattr(world.launcher, "shortcut_path", lambda: str(tmp_path))
+        monkeypatch.setattr(world.launcher, "make_shortcut", lambda: pytest.fail("made a second icon"))
+        world.launcher.make_shortcut_if_missing()
+
+    def _mac_icon(self, world, folder, python):
+        import plistlib
+        (folder / "Contents").mkdir(parents=True)
+        with open(folder / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump({"CFBundleIdentifier": world.launcher.MAC_BUNDLE_ID,
+                           world.launcher.MAC_PYTHON_KEY: python}, handle)
+        return str(folder)
+
+    def test_the_icon_is_made_with_the_sandboxs_own_python(self, world, monkeypatch, tmp_path):
+        # Not the Python that ran start.py: on a Mac that is Apple's old 3.9,
+        # however new the Python the software was installed with.
+        own = tmp_path / "python"
+        own.write_text("")
+        monkeypatch.setattr(world.launcher.START, "venv_python", lambda: str(own), raising=False)
+        assert world.launcher.icon_python() == str(own)
+
+    def test_without_the_sandboxs_own_python_it_falls_back_on_the_running_one(self, world, monkeypatch, tmp_path):
+        monkeypatch.setattr(world.launcher.START, "venv_python", lambda: str(tmp_path / "none"), raising=False)
+        assert world.launcher.icon_python() == sys.executable
+
+    def test_a_mac_icon_made_with_another_python_is_made_again(self, world, monkeypatch, tmp_path):
+        monkeypatch.setattr(world.launcher.sys, "platform", "darwin")
+        monkeypatch.setattr(world.launcher, "icon_python", lambda: "/sandbox/.venv/bin/python")
+        old = self._mac_icon(world, tmp_path / "old.app", "/usr/bin/python3")
+        monkeypatch.setattr(world.launcher, "shortcut_path", lambda: old)
+        made = []
+        monkeypatch.setattr(world.launcher, "make_shortcut", lambda: made.append(1) or old)
+        world.launcher.make_shortcut_if_missing()
+        assert made
+
+    def test_a_mac_icon_made_with_the_right_python_is_left_alone(self, world, monkeypatch, tmp_path):
+        monkeypatch.setattr(world.launcher.sys, "platform", "darwin")
+        monkeypatch.setattr(world.launcher, "icon_python", lambda: "/sandbox/.venv/bin/python")
+        good = self._mac_icon(world, tmp_path / "good.app", "/sandbox/.venv/bin/python")
+        monkeypatch.setattr(world.launcher, "shortcut_path", lambda: good)
         monkeypatch.setattr(world.launcher, "make_shortcut", lambda: pytest.fail("made a second icon"))
         world.launcher.make_shortcut_if_missing()
 
