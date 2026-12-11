@@ -25,7 +25,7 @@
      body looks like is shared. */
   body {
     height: 100vh; display: grid;
-    grid-template-columns: 240px 1fr 280px; grid-template-rows: auto 1fr;
+    grid-template-columns: var(--sidebar-w, 240px) 1fr var(--spend-w, 280px); grid-template-rows: auto 1fr;
     transition: background-color 0.2s ease, color 0.2s ease,
                 grid-template-columns 0.25s ease;
   }
@@ -35,7 +35,22 @@
      space to #main. Animating the third track down to 0 (rather than
      yanking it out with display:none) is what makes #main visibly slide
      over into the reclaimed space instead of just snapping. */
-  body.spend-hidden { grid-template-columns: 240px 1fr 0px; }
+  body.spend-hidden { grid-template-columns: var(--sidebar-w, 240px) 1fr 0px; }
+  /* Thin strips on the inner edge of each side panel, dragged to change its
+     width. They sit in the page's grid so they follow the panels without
+     any measuring. Dragging switches the slide animation off, or the panel
+     would trail behind the pointer. */
+  .resize-handle {
+    grid-row: 2; width: 8px; z-index: 5; cursor: col-resize; touch-action: none;
+    background: transparent; transition: background-color 0.15s ease;
+  }
+  #sidebar-resize { grid-column: 1; justify-self: end; margin-right: -4px; }
+  #spend-resize { grid-column: 3; justify-self: start; margin-left: -4px; }
+  .resize-handle:hover, .resize-handle.dragging, .resize-handle:focus-visible {
+    background: var(--focus-ring); outline: none;
+  }
+  body.resizing { transition: none; cursor: col-resize; user-select: none; }
+  body.spend-hidden #spend-resize { display: none; }
   #page-title-bar {
     grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; justify-content: space-between;
     padding: 0.4rem 1rem; background: var(--panel-bg); border-bottom: 1px solid var(--border);
@@ -75,6 +90,8 @@
     font-weight: 600; line-height: 1; letter-spacing: -0.02em;
   }
   .title-bar-actions { display: flex; align-items: center; gap: 0.3rem; flex: none; }
+  #sidebar { grid-column: 1; }
+  #spend { grid-column: 3; }
   #sidebar, #spend { grid-row: 2; background: var(--panel-bg); border-right: 1px solid var(--border); padding: 1rem; overflow-y: auto; }
   #sidebar { display: flex; flex-direction: column; }
   #conv-list { flex: 1; overflow-y: auto; min-height: 0; }
@@ -245,7 +262,7 @@
   .panel-fill { transition: fill 0.2s ease; }
   .icon-btn.collapsed .panel-fill { fill: none; }
 
-  #main { grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
+  #main { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
   /* Tighter than the settings pages': this bar sits above a working
      surface rather than a page of forms, so it gives its room to the
      transcript. Only what differs from the shared rule. */
@@ -944,11 +961,13 @@
      than the work; the conversation list follows, sliding over the transcript
      when it is asked for rather than taking a column from it. */
   @media (max-width: 1100px) {
-    body { grid-template-columns: 240px 1fr 0px; }
+    body { grid-template-columns: var(--sidebar-w, 240px) 1fr 0px; }
+    #spend-resize { display: none; }
     #spend { opacity: 0; padding-left: 0; padding-right: 0; border-left-color: transparent; }
   }
   @media (max-width: 820px) {
     body { grid-template-columns: 0px 1fr 0px; }
+    #sidebar-resize { display: none; }
     #sidebar {
       position: fixed; top: 0; bottom: 0; left: 0; width: 17rem; z-index: 20;
       transform: translateX(-100%); transition: transform 0.2s ease;
@@ -1231,6 +1250,11 @@
       <div class="job-progress-advisory">A background job is running in this conversation — open a new conversation if you'd like to keep chatting while it finishes.</div>
     </div>
   </main>
+
+  <div class="resize-handle" id="sidebar-resize" role="separator" aria-orientation="vertical"
+       aria-label="Resize conversation list" tabindex="0"></div>
+  <div class="resize-handle" id="spend-resize" role="separator" aria-orientation="vertical"
+       aria-label="Resize spending panel" tabindex="0"></div>
 
   <aside id="spend" aria-label="Spending">
     <!-- Shown only when a folder somebody's work is kept in is not there.
@@ -4944,6 +4968,56 @@ document.getElementById("spend-toggle-btn").addEventListener("click", () => {
   btn.classList.toggle("collapsed", hidden);
   btn.title = hidden ? "Show spend panel" : "Hide spend panel";
 });
+
+// ── Resizing the side panels ────────────────────────────────────────────────
+// Each panel's width is kept in the browser, so it is the same next visit.
+// The starting widths (240px and 280px) are the ones in the page's style.
+(function () {
+  const MIN = 160, MAX = 600;
+  const panels = [
+    { handle: "sidebar-resize", prop: "--sidebar-w", key: "sidebar-width", start: 240, grows: 1 },
+    { handle: "spend-resize",   prop: "--spend-w",   key: "spend-width",   start: 280, grows: -1 },
+  ];
+  const root = document.body;
+  const clamp = (w) => Math.max(MIN, Math.min(MAX, Math.round(w)));
+  for (const p of panels) {
+    const el = document.getElementById(p.handle);
+    let width = p.start;
+    const set = (w, save) => {
+      width = clamp(w);
+      root.style.setProperty(p.prop, width + "px");
+      if (save) { try { localStorage.setItem(p.key, String(width)); } catch (e) {} }
+    };
+    try {
+      const saved = parseInt(localStorage.getItem(p.key), 10);
+      if (saved) set(saved, false);
+    } catch (e) {}
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const x0 = e.clientX, w0 = width;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("dragging"); root.classList.add("resizing");
+      const move = (ev) => set(w0 + (ev.clientX - x0) * p.grows, false);
+      const up = () => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        el.removeEventListener("pointercancel", up);
+        el.classList.remove("dragging"); root.classList.remove("resizing");
+        set(width, true);
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    });
+    // Arrow keys nudge it, for anyone not using a mouse.
+    el.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      set(width + (e.key === "ArrowRight" ? 16 : -16) * p.grows, true);
+    });
+    el.addEventListener("dblclick", () => set(p.start, true));
+  }
+})();
 
 // ── A newer version, if there is one ────────────────────────────────────────
 // Answered from what the server already found when it started, so this reaches
