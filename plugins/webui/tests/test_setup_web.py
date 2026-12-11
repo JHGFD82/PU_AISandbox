@@ -293,6 +293,15 @@ class TestBrowseButton:
         assert resp.status_code == 200
         assert resp.json()["path"] == str(tmp_path / "chosen")
 
+    def test_the_chooser_is_asked_the_question_the_button_belongs_to(self, client_and_result, monkeypatch, tmp_path):
+        asked = []
+        monkeypatch.setattr(setup_web.file_picker, "choose", lambda **kw: asked.append(kw) or None)
+        client, _ = client_and_result
+        client.post("/pick", json={"start": None, "prompt": "Choose the shared folder"})
+        client.post("/pick", json={"start": None})
+        assert asked[0]["prompt"] == "Choose the shared folder"
+        assert "settings" in asked[1]["prompt"]
+
     def test_closing_the_window_leaves_the_box_alone(self, client_and_result, monkeypatch):
         monkeypatch.setattr(setup_web.file_picker, "choose", lambda **kw: None)
         client, _ = client_and_result
@@ -335,6 +344,13 @@ class TestAskingWhoIsUsingThisAndWhatTheyMaySendTo:
         page = client.post("/", data={"folder": str(paths.DEFAULT_EXTRAS_ROOT)})
         assert page.status_code == 200
         return client, chosen, page.text
+
+    def test_the_shared_folder_button_has_something_to_do(self, client_and_result, monkeypatch):
+        # The button was drawn but nothing was listening for it, so pressing it did nothing.
+        monkeypatch.setattr(setup_web.file_picker, "available", lambda: True)
+        _client, _chosen, page = self._at_step_two(client_and_result)
+        assert 'id="browse-usage-btn"' in page
+        assert 'getElementById("browse-usage-btn").addEventListener' in page
 
     def test_the_panel_starts_marked_as_required(self, client_and_result):
         _client, _chosen, page = self._at_step_two(client_and_result)
