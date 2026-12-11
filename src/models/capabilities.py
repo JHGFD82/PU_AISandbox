@@ -24,7 +24,8 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from .catalog import is_sampling_param_deprecated_error
 from ..services.api_errors import is_transient_error, rejected_request_field
@@ -678,3 +679,48 @@ def apply_capability_report(entry: Dict[str, Any], report: CapabilityReport) -> 
         else:
             updated[key] = value
     return updated
+
+
+# How many models are tried at once. Each test is a few tiny requests that mostly
+# wait on the network, so several at a time is much faster; the cap keeps a large
+# catalog from tripping the provider's limit on requests per minute, which would
+# make working models look unreachable.
+TESTING_WORKERS = 4
+
+
+def probe_models_concurrently(
+    names: List[str], api_key: str, workers: int = TESTING_WORKERS
+) -> Iterator[tuple[str, Optional[CapabilityReport], Optional[str]]]:
+    """Test several models at the same time, handing back each answer as it arrives.
+
+    Only the asking happens in the background. The answers come back here, one
+    at a time, to whoever is reading them — so the catalog file can be updated
+    by one reader without two tests overwriting each other's results.
+
+    Args:
+        names: The catalog names of the models to test.
+        api_key: The API key the test requests are billed to.
+        workers: How many models to try at once.
+
+    Yields:
+        ``(name, report, error)`` for each model, in the order they finish.
+        ``error`` is a sentence saying why the model could not be tested at all
+        (for example its endpoint is no longer set up), and then ``report`` is
+        ``None``; otherwise ``report`` is the ``CapabilityReport`` and ``error``
+        is ``None``.
+    """
+    def one(name: str) -> tuple[Optional[CapabilityReport], Optional[str]]:
+        try:
+            client, asked_as = testing_target(name, api_key)
+        except ValueError as e:
+            return None, str(e)
+        try:
+            return probe_model_capabilities(asked_as, client), None
+        except Exception as e:  # one model's surprise must not stop the rest
+            return None, f"The test failed unexpectedly: {e}"
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {pool.submit(one, name): name for name in names}
+        for done in as_completed(futures):
+            report, error = done.result()
+            yield futures[done], report, error

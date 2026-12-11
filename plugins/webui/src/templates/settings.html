@@ -1342,39 +1342,56 @@ document.getElementById("models-list").addEventListener("click", async (ev) => {
   } catch (e) { alert("Could not remove that model: " + readableError(e)); }
 });
 
-// Test all: the same per-model test the row buttons use, one after another.
-// A model the provider says no longer exists (410) is taken out, which is the
-// "update the whole catalog" behaviour the command line has with --remove-missing.
+// Test all: the server tests several models at once and reports each as it
+// finishes. A model the provider says no longer exists is taken out, which is
+// the "update the whole catalog" behaviour the command line has with --remove-missing.
 document.getElementById("test-all-models-btn").addEventListener("click", async (ev) => {
   const button = ev.currentTarget;
   const status = document.getElementById("models-bulk-status");
   const professor = catalogProfessor;
   if (!professor) { alert("Add a professor first — testing a model needs an API key."); return; }
-  const names = [...document.querySelectorAll("[data-test-model]")].map(b => b.dataset.testModel);
-  if (!names.length) return;
-  if (!confirm(`Test all ${names.length} models and remove any that no longer exist?\n\nThis costs a fraction of a cent per model and may take a few minutes.`)) return;
+  const count = document.querySelectorAll("[data-test-model]").length;
+  if (!count) return;
+  if (!confirm(`Test all ${count} models and remove any that no longer exist?\n\nThis costs a fraction of a cent per model and may take a few minutes.`)) return;
   button.disabled = true;
   status.hidden = false;
-  const removed = [], unreachable = [];
-  for (let i = 0; i < names.length; i++) {
-    status.textContent = `Testing ${names[i]} (${i + 1} of ${names.length})…`;
-    try {
-      await api(`/api/settings/models/${encodeURIComponent(names[i])}/test`,
-                { method: "POST", body: JSON.stringify({ professor }) });
-    } catch (e) {
-      if (/no longer exists/.test(readableError(e))) {
-        try {
-          await api(`/api/settings/models/${encodeURIComponent(names[i])}`, { method: "DELETE" });
-          removed.push(names[i]);
-        } catch (_) { unreachable.push(names[i]); }
-      } else { unreachable.push(names[i]); }
+  status.textContent = "Starting…";
+  const removed = [], trouble = [];
+  try {
+    const resp = await fetch("/api/settings/models-test-all", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ professor }),
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const events = buffer.split("\n\n");
+      buffer = events.pop();
+      for (const event of events) {
+        for (const line of event.split("\n")) {
+          if (!line.startsWith("data: ")) continue;
+          const e = JSON.parse(line.slice(6));
+          if (e.type !== "result") continue;
+          status.textContent = `Tested ${e.done} of ${e.total}…`;
+          if (e.status === "removed") removed.push(e.model);
+          else if (e.status !== "tested") trouble.push(e.model);
+        }
+      }
     }
+    status.textContent = "Finished."
+      + (removed.length ? ` Removed (no longer exist): ${removed.join(", ")}.` : "")
+      + (trouble.length ? ` Could not be tested: ${trouble.join(", ")}.` : "");
+  } catch (e) {
+    status.textContent = "Could not test the catalog: " + readableError(e);
+  } finally {
+    button.disabled = false;
+    await loadModels();
   }
-  button.disabled = false;
-  await loadModels();
-  status.textContent = `Tested ${names.length} models.`
-    + (removed.length ? ` Removed (no longer exist): ${removed.join(", ")}.` : "")
-    + (unreachable.length ? ` Could not be tested: ${unreachable.join(", ")}.` : "");
 });
 
 document.getElementById("update-pricing-btn").addEventListener("click", async (ev) => {
