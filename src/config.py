@@ -168,6 +168,58 @@ def normalize_netid(value: str) -> str:
     return candidate
 
 
+# What the web interface puts in front of a language the person typed in
+# themselves instead of choosing from the list, so it can't be mistaken for one
+# of the short codes ("other:Latin", never plain "latin").
+CUSTOM_LANGUAGE_PREFIX = "other:"
+_CUSTOM_LANGUAGE_MAX_LENGTH = 60
+# Letters of any alphabet, digits, spaces and the few marks a language's name
+# uses ("Ancient Greek", "Norwegian (Bokmål)", "Chinese, Classical"). Nothing
+# that could run on to a second line or change what the instruction says.
+_CUSTOM_LANGUAGE_RE = re.compile(r"^[\w][\w ,.'()\-]*$")
+
+
+def resolve_language_field(value: object, label: str = "language") -> str:
+    """Turn what the web form sent for a language into the name the AI is asked to use.
+
+    The form sends either one of the short codes from the list (``'jp'``) or a
+    language the person typed in themselves, written ``'other:Latin'``. Either
+    way the answer is the full name, e.g. ``'Japanese'`` or ``'Latin'``.
+
+    Args:
+        value: What the form sent for this language box.
+        label: What to call the box in an error message (``'source language'``).
+
+    Returns:
+        The language's full name.
+
+    Raises:
+        CLIError: If it is blank, is a code nothing has registered, or a typed
+            name is empty, too long, or holds anything but letters, digits,
+            spaces and ``, . ' ( ) -``.
+    """
+    text = str(value or "").strip()
+    if text.lower().startswith(CUSTOM_LANGUAGE_PREFIX):
+        raw = text[len(CUSTOM_LANGUAGE_PREFIX):]
+        name = " ".join(raw.split())
+        if not name:
+            raise CLIError(f"Type the name of the {label}, or choose one from the list.")
+        # Checked before tidying the spaces, which would turn a line break into
+        # an ordinary space and let a second line through.
+        if (len(name) > _CUSTOM_LANGUAGE_MAX_LENGTH or not raw.isprintable()
+                or not _CUSTOM_LANGUAGE_RE.match(name)):
+            raise CLIError(
+                f"'{name[:_CUSTOM_LANGUAGE_MAX_LENGTH]}' can't be used as a {label}. Use just the "
+                "language's name (for example 'Latin' or 'Ancient Greek'), under "
+                f"{_CUSTOM_LANGUAGE_MAX_LENGTH} characters, with only letters, spaces and , . ' ( ) -."
+            )
+        return name
+    code = text.lower()
+    if code not in LANGUAGE_MAP:
+        raise CLIError(f"Invalid {label} '{value}'. Use one of: {_language_keys_str()}.")
+    return LANGUAGE_MAP[code]
+
+
 def _language_keys_str() -> str:
     """Return a human-readable list of valid language keys derived from LANGUAGE_MAP."""
     return ', '.join(sorted(LANGUAGE_MAP.keys()))

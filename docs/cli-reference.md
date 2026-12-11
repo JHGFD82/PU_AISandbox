@@ -250,6 +250,8 @@ python main.py jh43 translate <language-pair> [options]
 
 **Language pair:** `source-target`, e.g. `jp-en`, `zh-en`, `en-jp`. Which codes exist depends on which plugins are installed — `python main.py --help` lists the registered ones.
 
+The web interface's language boxes also have **Other (type its name)…** at the end of the list, for a language no plugin has registered — Latin, Ottoman Turkish. The name is sent to the AI as typed, so a language with no extension plugin gets the general instructions only. Only letters, spaces and `, . ' ( ) -` are accepted, up to 60 characters.
+
 ### Input
 
 | Flag | Description |

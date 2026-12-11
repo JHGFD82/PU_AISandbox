@@ -930,6 +930,7 @@
   .job-field.is-required > label::after { content: " *"; color: var(--danger-text); }
   .job-options-legend { font-size: var(--text-xs); color: var(--text-muted); margin: 0 0 var(--space-3); }
   .job-options-legend span { color: var(--danger-text); }
+  .job-language-other { margin-top: var(--space-2); }
   .job-field label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: 0.35rem; }
   /* The file-or-folder choice: inline, and quieter than the field's own label,
      because it qualifies that label rather than competing with it. */
@@ -2707,6 +2708,10 @@ document.getElementById("plugin-action-btn").addEventListener("click", (e) => {
 let jobPreviewDebounce = null;
 
 function jobFieldControlId(name) { return `job-field-${name}`; }
+// The language list's "Other" choice, and what a typed language is sent as —
+// the server reads the same prefix (CUSTOM_LANGUAGE_PREFIX in src/config.py).
+const OTHER_LANGUAGE = "__other__";
+const CUSTOM_LANGUAGE_PREFIX = "other:";
 
 // Temperature/top-p/max-tokens aren't declared per-plugin — every job runs
 // through the same model the conversation is already using (shown in the
@@ -2839,7 +2844,7 @@ async function refreshJobExtensionFields() {
   const chosen = new URLSearchParams();
   languageFieldsOf(action).forEach(field => {
     const el = document.getElementById(jobFieldControlId(field.name));
-    if (el && el.value) chosen.append(field.name, el.value);
+    if (el && el.value && el.value !== OTHER_LANGUAGE) chosen.append(field.name, el.value);
   });
   let sections = [];
   if (chosen.toString()) {
@@ -2966,6 +2971,13 @@ function restoreJobFieldValues(actionId, fields) {
           // browser — falling back to an empty file input is safe; the
           // person just has to re-attach it, same as before this existed.
         }
+      }
+    } else if (field.kind === "language" && String(saved.values[field.name] || "").startsWith(CUSTOM_LANGUAGE_PREFIX)) {
+      el.value = OTHER_LANGUAGE;
+      const typed = document.getElementById(jobFieldControlId(field.name) + "-other");
+      if (typed) {
+        typed.value = saved.values[field.name].slice(CUSTOM_LANGUAGE_PREFIX.length);
+        typed.hidden = false;
       }
     } else if (field.name in saved.values) {
       el.value = saved.values[field.name];
@@ -3094,6 +3106,7 @@ function buildJobFieldControl(field) {
   wrap.appendChild(label);
 
   let input;
+  let afterInput = null;   // a second control that sits just below the first
   if (field.kind === "model") {
     input = document.createElement("select");
     input.id = jobFieldControlId(field.name);
@@ -3123,7 +3136,27 @@ function buildJobFieldControl(field) {
       opt.textContent = lang.name;
       input.appendChild(opt);
     });
-    input.addEventListener("change", scheduleJobPreview);
+    // For a language that isn't in the list — Latin, Ottoman Turkish — the
+    // person types its name. The list is only what the installed plugins have
+    // been taught about; the AI is not limited to it.
+    const other = document.createElement("option");
+    other.value = OTHER_LANGUAGE;
+    other.textContent = "Other (type its name)…";
+    input.appendChild(other);
+    const typed = document.createElement("input");
+    typed.type = "text";
+    typed.id = jobFieldControlId(field.name) + "-other";
+    typed.className = "job-language-other";
+    typed.placeholder = "Language name, e.g. Latin";
+    typed.maxLength = 60;
+    typed.hidden = true;
+    typed.addEventListener("input", scheduleJobPreview);
+    input.addEventListener("change", () => {
+      typed.hidden = input.value !== OTHER_LANGUAGE;
+      if (!typed.hidden) typed.focus();
+      scheduleJobPreview();
+    });
+    afterInput = typed;
   } else if (field.kind === "select") {
     input = document.createElement("select");
     input.id = jobFieldControlId(field.name);
@@ -3162,6 +3195,7 @@ function buildJobFieldControl(field) {
     input.value = String(field.default);
   }
   wrap.appendChild(input);
+  if (afterInput) wrap.appendChild(afterInput);
   return wrap;
 }
 
@@ -3192,6 +3226,10 @@ function collectJobFieldValues(fields) {
       // a file input or it isn't.
       if (el.files) files = Array.from(el.files);
       else values[field.name + "_text"] = el.value;
+    } else if (field.kind === "language" && el.value === OTHER_LANGUAGE) {
+      const typed = document.getElementById(jobFieldControlId(field.name) + "-other");
+      const name = typed ? typed.value.trim() : "";
+      values[field.name] = name ? CUSTOM_LANGUAGE_PREFIX + name : "";
     } else {
       values[field.name] = el.value;
     }

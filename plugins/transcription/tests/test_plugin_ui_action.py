@@ -315,6 +315,17 @@ class TestRunUiAction:
                 professor="fake", model=None, on_progress=None, output_dir=str(tmp_path / "out"),
             )
 
+    def test_a_language_typed_in_by_hand_is_used_by_name(self, monkeypatch, plugin_module, tmp_path):
+        fake_sandbox = self._patch_sandbox(monkeypatch, process_image_side_effect=self._write_output_file)
+        src_file = tmp_path / "scan.jpg"
+        src_file.write_bytes(b"fake")
+        result = plugin_module.plugin.run_ui_action(
+            fields={"target_language": "other:Latin", "file_path": str(src_file), "file_name": "scan.jpg"},
+            professor="fake", model=None, on_progress=None, output_dir=str(tmp_path / "out"),
+        )
+        assert fake_sandbox.process_image.call_args.args[1] == "Latin"
+        assert "Latin" in result.summary
+
     def test_invalid_language_code_raises_cli_error(self, monkeypatch, plugin_module, tmp_path):
         self._patch_sandbox(monkeypatch)
         src_file = tmp_path / "scan.jpg"
