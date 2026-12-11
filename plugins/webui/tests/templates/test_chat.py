@@ -670,7 +670,7 @@ class TestTheProfessorPickerIsFieldHeight:
 
     def test_the_sidebar_is_still_a_column(self, chat):
         """If this ever stops being true, the rule above is why it mattered."""
-        rule = chat.split("#sidebar { ")[1].split("}")[0]
+        rule = chat.split("#sidebar { display: flex")[1].split("}")[0]
         assert "flex-direction: column" in rule
 
     def test_the_chevron_still_centres_on_the_field(self, chat):
