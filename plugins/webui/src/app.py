@@ -1802,6 +1802,20 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
 
         return _sse_response(event_stream())
 
+    @app.post("/api/settings/models-update-pricing")
+    def api_update_pricing(request: Request):
+        """Fetch current prices for every catalog model from PortKey."""
+        _require_unlocked(request)
+        from src.models import update_all_pricing
+
+        result = update_all_pricing()
+        return {
+            "changed": result["changed"],
+            "unchanged": result["unchanged"],
+            "failed": [{"model": n, "reason": r} for n, r in result["failed"]],
+            "skipped": result["skipped"],
+        }
+
     # ':path' because a model on an endpoint can have a slash in its own name
     # (my_cluster:meta-llama/Llama-3-70B), which a plain parameter will not match.
     @app.post("/api/settings/models/{model_name:path}/test")

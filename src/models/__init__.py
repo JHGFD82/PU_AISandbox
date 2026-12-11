@@ -54,6 +54,7 @@ from .pricing import (
     PORTKEY_PRICING_API_BASE,
     add_model_to_catalog,
     maybe_sync_model_pricing,
+    update_all_pricing,
 )
 from .resolver import resolve_model
 
@@ -98,6 +99,7 @@ __all__ = [
     "PORTKEY_PRICING_API_BASE",
     "add_model_to_catalog",
     "maybe_sync_model_pricing",
+    "update_all_pricing",
     # resolver
     "resolve_model",
     # endpoint models

@@ -219,6 +219,8 @@ class TestSettingsAreEditedInFilesNotByCommand:
         ["settings", "list"],
         ["settings", "export-shared"],
         ["settings", "test-model"],
+        ["settings", "update-pricing"],
+        ["settings", "update-catalog"],
         ["settings", "model-quirks"],
         ["webui", "set-passphrase"],
         ["webui", "set-session-secret"],

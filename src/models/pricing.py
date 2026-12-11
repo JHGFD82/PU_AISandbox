@@ -300,3 +300,39 @@ def maybe_sync_model_pricing(model: str) -> None:
         )
     except Exception as e:
         logging.warning(f"Could not sync pricing for {model}: {e}")
+
+
+def update_all_pricing() -> Dict[str, list]:
+    """Refresh the price of every model in the catalog that came from PortKey.
+
+    This is the "check everything now" version of the automatic hourly refresh:
+    it asks PortKey about each model right away and saves the new prices. Models
+    on your own endpoints have no published price and are left alone.
+
+    Returns:
+        A dictionary of lists: ``'changed'`` (model names whose price moved),
+        ``'unchanged'`` (names already right), ``'failed'`` (``(name, reason)``
+        pairs for models PortKey could not price this time — their old prices
+        are kept) and ``'skipped'`` (names with no PortKey price to refresh).
+    """
+    catalog = _catalog.load_model_catalog()
+    unit = catalog["config"]["pricing_unit"]
+    result: Dict[str, list] = {"changed": [], "unchanged": [], "failed": [], "skipped": []}
+    for name, entry in list(catalog["models"].items()):
+        portkey_id = entry.get("portkey_id")
+        if not portkey_id:
+            result["skipped"].append(name)
+            continue
+        try:
+            fetched = _fetch_model_pricing(portkey_id, unit)
+        except Exception as e:
+            result["failed"].append((name, str(e)))
+            continue
+        moved = (entry.get("input"), entry.get("output")) != (fetched["input"], fetched["output"])
+        entry["input"], entry["output"] = fetched["input"], fetched["output"]
+        entry["last_sync"] = datetime.now().isoformat(timespec="seconds")
+        result["changed" if moved else "unchanged"].append(name)
+        # Saved per model so an interruption keeps the prices already fetched.
+        _catalog.save_model_catalog(catalog)
+        _sync_cache[name] = datetime.now()
+    return result

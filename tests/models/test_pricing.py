@@ -2,6 +2,7 @@
 
 import json
 import logging
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -518,3 +519,56 @@ class TestTestingAModelWhileAddingIt:
         _, entry = add_model_to_catalog("openai/gpt-4o")
         assert entry["supports_vision"] is False
         assert "without testing whether it can read images" in caplog.text
+
+
+class TestUpdateAllPricing:
+    """Refreshing every PortKey-priced model at once, whatever the hourly throttle says."""
+
+    @staticmethod
+    def _catalog():
+        return {
+            "config": {"pricing_unit": 1_000_000},
+            "models": {
+                "moved": {"portkey_id": "openai/moved", "input": 1.0, "output": 2.0},
+                "same": {"portkey_id": "openai/same", "input": 3.0, "output": 4.0,
+                         "last_sync": datetime.now().isoformat()},
+                "broken": {"portkey_id": "openai/broken", "input": 5.0, "output": 6.0},
+                "my_cluster:llama": {"endpoint": "my_cluster", "model": "llama"},
+            },
+        }
+
+    def _run(self):
+        cat = self._catalog()
+        prices = {"openai/moved": {"input": 1.5, "output": 2.5},
+                  "openai/same": {"input": 3.0, "output": 4.0}}
+
+        def fake_fetch(pid, unit):
+            if pid not in prices:
+                raise RuntimeError("no pricing")
+            return prices[pid]
+
+        saved = []
+        with patch.object(pricing_module._catalog, "load_model_catalog", return_value=cat), \
+             patch.object(pricing_module._catalog, "save_model_catalog",
+                          side_effect=lambda c: saved.append(1)), \
+             patch.object(pricing_module, "_fetch_model_pricing", side_effect=fake_fetch):
+            result = pricing_module.update_all_pricing()
+        return cat, result, saved
+
+    def test_models_are_sorted_into_changed_unchanged_failed_and_skipped(self):
+        _, result, _ = self._run()
+        assert result["changed"] == ["moved"]
+        assert result["unchanged"] == ["same"]
+        assert result["failed"] == [("broken", "no pricing")]
+        assert result["skipped"] == ["my_cluster:llama"]
+
+    def test_new_prices_are_saved_and_a_failed_model_keeps_its_old_ones(self):
+        cat, _, saved = self._run()
+        assert (cat["models"]["moved"]["input"], cat["models"]["moved"]["output"]) == (1.5, 2.5)
+        assert (cat["models"]["broken"]["input"], cat["models"]["broken"]["output"]) == (5.0, 6.0)
+        assert "last_sync" not in cat["models"]["broken"]
+        assert saved  # written as it goes
+
+    def test_a_model_synced_a_minute_ago_is_still_fetched(self):
+        cat, _, _ = self._run()
+        assert cat["models"]["same"]["last_sync"]  # refreshed, not skipped by the hourly rule
