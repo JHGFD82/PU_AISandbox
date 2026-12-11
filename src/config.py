@@ -179,6 +179,15 @@ _CUSTOM_LANGUAGE_MAX_LENGTH = 60
 _CUSTOM_LANGUAGE_RE = re.compile(r"^[\w][\w ,.'()\-]*$")
 
 
+class TypedLanguageName(str):
+    """A language's full name that was typed in by hand rather than taken from the list.
+
+    It behaves exactly like the plain name; the difference is only that the
+    command dispatcher can tell nobody registered it, so no language extension
+    was ever written for it.
+    """
+
+
 def resolve_language_field(value: object, label: str = "language") -> str:
     """Turn what the web form sent for a language into the name the AI is asked to use.
 
@@ -225,11 +234,58 @@ def _language_keys_str() -> str:
     return ', '.join(sorted(LANGUAGE_MAP.keys()))
 
 
+def _command_line_language(token: str, label: str) -> str:
+    """Check one language typed on the command line; return its code, or ``other:<name>``.
+
+    A listed code comes back lower-cased (``'JP'`` -> ``'jp'``). A language
+    typed in by name (``other:Latin``) comes back with its capital letters
+    kept, since a name is not a code. Anything wrong is reported the way the
+    command line reports wrong arguments.
+
+    Raises:
+        argparse.ArgumentTypeError: If the code is not registered, or the
+            typed name can't be used.
+    """
+    token = token.strip()
+    try:
+        name = resolve_language_field(token, label)
+    except CLIError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+    if token.lower().startswith(CUSTOM_LANGUAGE_PREFIX):
+        return CUSTOM_LANGUAGE_PREFIX + name
+    return token.lower()
+
+
+def _split_language_pair(value: str) -> tuple[str, str] | None:
+    """Split ``source-target`` into its two halves, or return None if it isn't a pair.
+
+    A typed-in name may itself contain hyphens (``other:Anglo-Norman-en``), so
+    the split is made at the hyphen before ``other:`` when the destination is
+    typed in, and at the last hyphen when only the source is.
+    """
+    lower = value.lower()
+    i = lower.find("-other:")
+    if i != -1:
+        return value[:i], value[i + 1:]
+    if "-" not in value:
+        return None
+    if lower.startswith(CUSTOM_LANGUAGE_PREFIX):
+        source, _, target = value.rpartition("-")
+        return source, target
+    parts = value.split("-")
+    if len(parts) != 2:
+        raise argparse.ArgumentTypeError(
+            f"Invalid language pair '{value}'. Use source-target format, e.g. jp-en or zh-en."
+        )
+    return parts[0], parts[1]
+
+
 def parse_single_language_code(value: str) -> str:
     """Validate a language code typed on the command line and return its full name.
 
     Used by the argument parser for transcribe and OCR commands, which accept a
-    single target language. If the code is not recognised, an error message is
+    single target language: a listed code (``jp``) or a language typed in by
+    name (``other:Latin``). If the code is not recognised, an error message is
     shown to the user directly in the terminal.
 
     Args:
@@ -245,12 +301,9 @@ def parse_single_language_code(value: str) -> str:
             registered by the installed plugins. The error message lists all
             valid codes.
     """
-    code = value.strip().lower()
-    if code not in LANGUAGE_MAP:
-        raise argparse.ArgumentTypeError(
-            f"Invalid language code '{value}'. Use one of: {_language_keys_str()}."
-        )
-    return LANGUAGE_MAP[code]
+    token = _command_line_language(value, "language")
+    name = resolve_language_field(token)
+    return TypedLanguageName(name) if token.startswith(CUSTOM_LANGUAGE_PREFIX) else name
 
 
 def parse_language_code(value: str) -> str | tuple[str, str]:
@@ -267,6 +320,11 @@ def parse_language_code(value: str) -> str | tuple[str, str]:
       ``run()`` method resolves these codes to full names before passing them to
       the service layer.
 
+    Either side may instead be a language no plugin knows, typed in by name as
+    ``other:Latin`` (quote it if it has a space: ``"other:Ancient Greek-en"``).
+    A typed-in pair comes back with that side written ``other:Latin``, which
+    ``resolve_language_field()`` turns into the name.
+
     Args:
         value: The language argument as typed on the command line
                (e.g. ``'jp'`` or ``'jp-en'``).
@@ -280,31 +338,21 @@ def parse_language_code(value: str) -> str | tuple[str, str]:
             if a pair contains more than two parts, or if source and target are
             the same language.
     """
-    valid_keys = _language_keys_str()
-
-    # Normalise: strip whitespace, lower-case
-    value = value.strip().lower()
+    value = value.strip()
 
     # Hyphen-separated pair — e.g. "jp-en"
-    if '-' in value:
-        parts = value.split('-')
-        if len(parts) != 2:
-            raise argparse.ArgumentTypeError(
-                f"Invalid language pair '{value}'. Use source-target format, e.g. jp-en or zh-en."
-            )
-        source_code, target_code = parts
-        if source_code not in LANGUAGE_MAP:
-            raise argparse.ArgumentTypeError(f"Invalid source language '{source_code}'. Use one of: {valid_keys}.")
-        if target_code not in LANGUAGE_MAP:
-            raise argparse.ArgumentTypeError(f"Invalid target language '{target_code}'. Use one of: {valid_keys}.")
-        if source_code == target_code:
+    pair = _split_language_pair(value)
+    if pair is not None:
+        source_code = _command_line_language(pair[0], "source language")
+        target_code = _command_line_language(pair[1], "target language")
+        if source_code.lower() == target_code.lower():
             raise argparse.ArgumentTypeError("Source and target languages cannot be the same.")
         return source_code, target_code
 
     # Single code → OCR path (returns full name)
-    if value not in LANGUAGE_MAP:
-        raise argparse.ArgumentTypeError(f"Invalid language code '{value}'. Use one of: {valid_keys}.")
-    return LANGUAGE_MAP[value]
+    token = _command_line_language(value, "language")
+    name = resolve_language_field(token)
+    return TypedLanguageName(name) if token.startswith(CUSTOM_LANGUAGE_PREFIX) else name
 
 
 

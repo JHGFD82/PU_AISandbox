@@ -313,6 +313,18 @@ class TestRun:
         with pytest.raises(CLIError, match="No plugin handles 'xx'"):
             dp.run(args, "test", None, None, None, None)
 
+    def test_a_typed_in_language_goes_to_the_base_plugin(self):
+        """No extension was written for Latin, so the base plugin runs it."""
+        dp, primary = _make_dispatcher(["en"])
+        dp.run(self._make_args(("other:Latin", "en")), "test", None, None, None, None)
+        primary.run.assert_called_once()
+
+    def test_a_typed_in_single_language_goes_to_the_base_plugin(self):
+        from src.config import TypedLanguageName
+        dp, primary = _make_dispatcher(["English"], command="transcribe")
+        dp.run(self._make_args(TypedLanguageName("Latin")), "test", None, None, None, None)
+        primary.run.assert_called_once()
+
     def test_dest_token_not_owned_logs_debug(self, caplog):
         import logging
         dp, primary = _make_dispatcher(["en"])

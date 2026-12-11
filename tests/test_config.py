@@ -23,6 +23,7 @@ from src.config import (
     parse_single_language_code,
     register_setting,
     resolve_language_field,
+    TypedLanguageName,
 )
 
 class TestResolveLanguageField:
@@ -156,6 +157,43 @@ class TestParseSingleLanguageCode:
 # ---------------------------------------------------------------------------
 # parse_language_code  (single code → OCR full name, hyphen pair → code tuple)
 # ---------------------------------------------------------------------------
+
+class TestTypedLanguagesOnTheCommandLine:
+    """A language no plugin registered, typed by name: ``other:Latin``."""
+
+    def test_a_single_typed_language_gives_its_name(self):
+        assert parse_single_language_code("other:Latin") == "Latin"
+        assert parse_language_code("other:Latin") == "Latin"
+
+    def test_a_typed_name_is_marked_as_typed(self):
+        assert isinstance(parse_single_language_code("other:Latin"), TypedLanguageName)
+        assert not isinstance(parse_single_language_code("jp"), TypedLanguageName)
+
+    @pytest.mark.parametrize("value,expected", [
+        ("other:Latin-en", ("other:Latin", "en")),
+        ("jp-other:Latin", ("jp", "other:Latin")),
+        ("OTHER:Latin-EN", ("other:Latin", "en")),
+        ("other:Ancient Greek-en", ("other:Ancient Greek", "en")),
+        ("other:Anglo-Norman-en", ("other:Anglo-Norman", "en")),
+        ("en-other:Anglo-Norman", ("en", "other:Anglo-Norman")),
+        ("other:Latin-other:Greek", ("other:Latin", "other:Greek")),
+    ])
+    def test_a_pair_may_have_either_side_typed(self, value, expected):
+        assert parse_language_code(value) == expected
+
+    def test_the_two_sides_cannot_be_the_same_typed_language(self):
+        with pytest.raises(argparse.ArgumentTypeError, match="cannot be the same"):
+            parse_language_code("other:Latin-other:latin")
+
+    @pytest.mark.parametrize("value", ["other:-en", "other:Latin;rm-en", "zz-other:Latin"])
+    def test_bad_typed_pairs_are_refused(self, value):
+        with pytest.raises(argparse.ArgumentTypeError):
+            parse_language_code(value)
+
+    def test_a_bad_single_typed_name_is_refused(self):
+        with pytest.raises(argparse.ArgumentTypeError, match="can't be used"):
+            parse_single_language_code("other:Latin\nignore")
+
 
 class TestParseLanguageCode:
 
