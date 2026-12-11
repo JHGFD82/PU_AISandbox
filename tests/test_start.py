@@ -77,21 +77,35 @@ class TestFindingAPython:
         nothing the person has to do at all.
         """
         monkeypatch.setattr(start.sys, "version_info", (3, 9, 6, "final", 0))
+        monkeypatch.setattr(start, "_installed_pythons",
+                            lambda: [(3, 12, "/x/python3.12"), (3, 13, "/x/python3.13")])
         seen = []
 
         def fake_version_of(python):
             seen.append(python)
-            return (3, 13) if python == "python3.12" else (3, 9)
+            return (3, 12) if python == "/x/python3.12" else None
 
         monkeypatch.setattr(start, "version_of", fake_version_of)
-        assert start.find_python() == "python3.12"
-        assert seen[0] == "python3.%d" % start.MAXIMUM_MINOR_TRIED      # newest first
-        assert seen.index("python3.13") < seen.index("python3.12")
+        assert start.find_python() == "/x/python3.12"
+        assert seen == ["/x/python3.13", "/x/python3.12"]      # newest first
 
-    def test_finds_a_python_newer_than_any_the_list_was_written_for(self, start, monkeypatch):
-        """Someone who has just installed the newest Python was being told it was too old."""
+    def test_the_newest_installed_python_wins_whatever_its_number(self, start, monkeypatch, tmp_path):
+        """No version ceiling: a Python 3.35 or 4.0 is found like any other."""
         monkeypatch.setattr(start.sys, "version_info", (3, 9, 6, "final", 0))
-        framework = "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3"
+        for name in ("python3.9", "python3.11", "python3.35", "python4.0", "python3.9.1", "pythonw"):
+            (tmp_path / name).touch()
+        monkeypatch.setenv("PATH", str(tmp_path))
+        monkeypatch.setattr(start, "MAC_FRAMEWORK", str(tmp_path / "none"))
+        monkeypatch.setattr(start, "version_of", lambda p: (4, 0))
+        assert start.find_python() == str(tmp_path / "python4.0")
+
+    def test_finds_the_python_org_installer_whatever_version_it_is(self, start, monkeypatch, tmp_path):
+        monkeypatch.setattr(start.sys, "version_info", (3, 9, 6, "final", 0))
+        (tmp_path / "3.14" / "bin").mkdir(parents=True)
+        (tmp_path / "Current").mkdir()
+        monkeypatch.setattr(start, "MAC_FRAMEWORK", str(tmp_path))
+        monkeypatch.setenv("PATH", "")
+        framework = str(tmp_path / "3.14" / "bin" / "python3")
         monkeypatch.setattr(start, "version_of", lambda p: (3, 14) if p == framework else None)
         assert start.find_python() == framework
 
