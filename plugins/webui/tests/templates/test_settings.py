@@ -468,7 +468,7 @@ class TestTheModelsSectionOnThePage:
         # Whitespace-normalised: the sentence wraps across lines in the source,
         # so looking for it as written finds nothing.
         card = " ".join(card.split())
-        assert card.index("less than a penny") < card.index('class="inline-fields"')
+        assert card.index("less than a penny") < card.index('id="add-model-name"')
         # And after the formats, so the reading order is: what to type, then
         # what typing it does.
         assert card.index("</ul>") < card.index("less than a penny")

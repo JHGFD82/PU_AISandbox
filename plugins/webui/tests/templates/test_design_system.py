@@ -545,8 +545,8 @@ class TestOneComboboxForEveryPage:
 
     def test_someone_is_chosen_to_begin_with(self):
         """A <select> shows its first option; an empty box looks broken."""
-        fn = self._rendered("settings.html").split("function renderModelProfessors")[1]
-        assert "if (!addModelProfessor) {" in fn.split("\n}")[0]
+        fn = self._rendered("settings.html").split("function fillProfessorPicker")[1]
+        assert "if (!current) {" in fn.split("\n}")[0]
 
 
 class TestNoPageInventsAColourItAlreadyHasATokenFor:

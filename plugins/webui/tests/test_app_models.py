@@ -369,3 +369,9 @@ class TestUpdatingPricesFromTheBrowser:
         html = (WEBUI_SRC / "templates" / "settings.html").read_text()
         assert 'id="test-all-models-btn"' in html
         assert 'id="update-pricing-btn"' in html
+
+    def test_the_buttons_and_their_key_picker_sit_under_the_catalog_heading(self):
+        html = (WEBUI_SRC / "templates" / "settings.html").read_text()
+        heading = html.index("<h2>Model Catalog</h2>")
+        assert heading < html.index('id="catalog-professor-field"') < html.index('id="models-list"')
+        assert heading < html.index('id="test-all-models-btn"') < html.index('id="models-list"')
