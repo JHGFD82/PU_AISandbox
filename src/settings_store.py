@@ -369,7 +369,27 @@ def remove_professor(identifier: str) -> str:
     if table is not None and match["netid"] in table:
         del table[match["netid"]]
         _save(doc)
+    _remove_empty_conversations_folder(match["netid"])
     return match["name"]
+
+
+def _remove_empty_conversations_folder(netid: str) -> None:
+    """Delete a person's conversations folder here if nothing is in it.
+
+    Adding someone makes a folder for their conversations before they have
+    any, so a name typed wrongly and then removed leaves an empty folder
+    behind. Only an empty one is deleted: a folder holding even one
+    conversation is somebody's work and is left exactly as it is.
+
+    Args:
+        netid: The removed person's university netID.
+    """
+    try:
+        folder = paths.data_root() / paths.CONVERSATIONS_DIRNAME / netid
+        folder.rmdir()
+    except (paths.NotSetUpError, OSError):
+        # Not there, not empty, or not ours to delete: leave it.
+        pass
 
 
 # ---------------------------------------------------------------------------

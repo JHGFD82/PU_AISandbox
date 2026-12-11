@@ -113,7 +113,7 @@ than invented.
 |------------|--------------|
 | `setup` | Chooses where the sandbox keeps your files and creates the starting files there. Runs on its own the first time you use a copy that hasn't been set up. |
 | `add-professor` | Adds someone. Prompts for anything not passed as a flag. |
-| `remove-professor <netid>` | Removes someone, after confirming. |
+| `remove-professor <netid>` | Removes someone, after confirming. Their conversations, spending history and any shared folder are kept; only an empty conversations folder is tidied away. |
 | `list` | Lists every optional setting and whether it's currently set. |
 | `set <dotted.path>` | Sets one value, prompting for it. Add `--generate` for a random secret. |
 | `unset <dotted.path>` | Removes one value. |

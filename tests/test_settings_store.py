@@ -180,6 +180,40 @@ class TestProfessors:
         assert set(settings_store.get_professors().keys()) == {"as12"}
 
 
+class TestRemovingSomeoneTidiesTheirEmptyFolder:
+    """A person typed wrongly and then removed shouldn't leave a folder behind."""
+
+    @pytest.fixture
+    def conversations(self, tmp_path, monkeypatch):
+        data = tmp_path / "data"
+        monkeypatch.setattr(settings_store.paths, "data_root", lambda: data)
+        return data / settings_store.paths.CONVERSATIONS_DIRNAME
+
+    def test_an_empty_conversations_folder_is_removed(self, conversations):
+        settings_store.add_professor("kern", "Kern", "sk-1")
+        (conversations / "kern").mkdir(parents=True)
+        settings_store.remove_professor("kern")
+        assert not (conversations / "kern").exists()
+
+    def test_a_folder_holding_a_conversation_is_left_alone(self, conversations):
+        settings_store.add_professor("kern", "Kern", "sk-1")
+        kept = conversations / "kern" / "c_0000000000000001"
+        kept.mkdir(parents=True)
+        settings_store.remove_professor("kern")
+        assert kept.is_dir()
+
+    def test_only_that_persons_folder_is_removed(self, conversations):
+        settings_store.add_professor("kern", "Kern", "sk-1")
+        (conversations / "kern").mkdir(parents=True)
+        (conversations / "mkern").mkdir()
+        settings_store.remove_professor("kern")
+        assert (conversations / "mkern").is_dir()
+
+    def test_no_folder_at_all_is_fine(self, conversations):
+        settings_store.add_professor("kern", "Kern", "sk-1")
+        assert settings_store.remove_professor("kern") == "Kern"
+
+
 class TestSetProfessorKey:
 
     def test_replaces_primary_key(self):
