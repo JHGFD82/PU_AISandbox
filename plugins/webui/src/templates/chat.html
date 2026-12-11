@@ -105,8 +105,13 @@
     text-transform: uppercase; color: var(--text-muted);
     padding: 0.5rem 0.5rem;
   }
+  /* Exactly as tall as the message box's container (1rem, the 2.6rem box,
+     1rem, and the rule above), and flush to the bottom and sides of the
+     sidebar, so the rule and the buttons line up across the page. */
+  #sidebar { padding-bottom: 0; }
   .sidebar-footer {
-    flex: none; display: flex; gap: 0.4rem; margin-top: 0.75rem; padding-top: 0.75rem;
+    flex: none; display: flex; align-items: center; gap: 0.4rem; margin: 0.75rem -1rem 0;
+    padding: 0 1rem; height: calc(4.6rem + 1px);
     border-top: 1px solid var(--border);
   }
   #spend {
@@ -117,6 +122,9 @@
   body.spend-hidden #spend { opacity: 0; padding-left: 0; padding-right: 0; border-left-color: transparent; pointer-events: none; }
   h2 { font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 1rem 0 0.4rem; }
   h2:first-child { margin-top: 0; }
+  /* The spending panel may open with a hidden warning, so its heading is not
+     always the first child; it still starts level with the sidebar's. */
+  #spend h2:first-of-type { margin-top: 0; }
   .section-header { display: flex; align-items: center; justify-content: space-between; margin: 1rem 0 0.4rem; }
   .section-header h2 { margin: 0; }
   select, input[type=text], textarea {
@@ -595,6 +603,16 @@
      margin does the centring while it is one line, which is nearly always. */
   #composer .icon-btn, #composer #send-btn {
     flex: none; height: 2.2rem; margin-bottom: 0.2rem;
+  }
+  /* Drawn smaller in its box than the paperclip is, so it is enlarged until
+     the two stand the same height. */
+  #composer #plugin-action-btn svg { width: 20px; height: 20px; }
+  /* The paperclip sits as far from the message box as the puzzle piece does
+     from the edge of the container: 0.5rem of gap plus this. */
+  #composer #attach-btn { margin-right: 0.5rem; }
+  /* A rule between the two buttons, as tall as they are. */
+  .composer-divider {
+    flex: none; width: 1px; height: 2.2rem; margin-bottom: 0.2rem; background: var(--border);
   }
   /* Lining figures of one width, so a column of money reads as a column. */
   .spend-figure, .spend-row, #spend-endpoints {
@@ -1174,7 +1192,7 @@
       <button type="button" class="link-btn" id="update-notice-dismiss"
               aria-label="Hide this until next time">Not now</button>
     </div>
-    <div id="messages"><div class="empty">Select or start a conversation.</div></div>
+    <div id="messages"><div class="empty">Start a new conversation below or select a previous conversation in the conversation history to the left.</div></div>
     <!-- What is open, what it has cost, and the two things anyone does with a
          finished conversation. Sits against the message box rather than in the
          top bar because it is about this conversation, not about the sandbox. -->
@@ -1225,6 +1243,7 @@
         </button>
         <div class="action-picker" id="action-picker" hidden></div>
       </div>
+      <span class="composer-divider" aria-hidden="true"></span>
       <!-- Attaching a document or a picture. A document's text is read out
            here and sent with the next message, so it works with every model;
            a picture is sent as it is, to a model that can read images. The
@@ -4076,7 +4095,7 @@ function renderMessages(conv) {
   // position, so afterwards there is nothing left to read it from.
   const putTheReaderBack = rememberWhereTheReaderIs(box);
   updateConversationBar(conv);
-  if (!conv) { box.innerHTML = '<div class="empty">Select or start a conversation.</div>'; return; }
+  if (!conv) { box.innerHTML = '<div class="empty">Start a new conversation below or select a previous conversation in the conversation history to the left.</div>'; return; }
   box.innerHTML = "";
   conv.messages.forEach(m => {
     // A running job's progress pings are shown only in #job-progress-box
