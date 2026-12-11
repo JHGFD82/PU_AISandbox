@@ -264,7 +264,7 @@ class TestTheIcon:
             self, launcher, tmp_path, monkeypatch):
         import plistlib
 
-        monkeypatch.setattr(launcher.sys, "executable", '/Python "Folder"/python3')
+        monkeypatch.setattr(launcher, "icon_python", lambda: '/Python "Folder"/python3')
         app = tmp_path / "PU AI Sandbox.app"
         launcher.make_mac_app(str(app))
         info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
@@ -293,7 +293,7 @@ class TestTheIcon:
         import plistlib
 
         monkeypatch.setenv("PATH", str(tmp_path))  # no osacompile to be found
-        monkeypatch.setattr(launcher.sys, "executable", "/Python Folder/python3")
+        monkeypatch.setattr(launcher, "icon_python", lambda: "/Python Folder/python3")
         app = tmp_path / "PU AI Sandbox.app"
         launcher.make_mac_app(str(app))
         info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
@@ -350,7 +350,8 @@ class TestTheIcon:
         assert launcher.desktop_entry_argument(path) == quoted
 
     def test_an_icon_already_there_is_left_alone(self, launcher, tmp_path, monkeypatch):
-        existing = tmp_path / "PU AI Sandbox.app"
+        monkeypatch.setattr(launcher.sys, "platform", "linux")
+        existing = tmp_path / "pu-ai-sandbox.desktop"
         existing.mkdir()
         monkeypatch.setattr(launcher, "shortcut_path", lambda: str(existing))
         made = []

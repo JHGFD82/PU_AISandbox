@@ -85,7 +85,15 @@ class TestFindingAPython:
 
         monkeypatch.setattr(start, "version_of", fake_version_of)
         assert start.find_python() == "python3.12"
-        assert seen[0] == "python3.13"      # newest first
+        assert seen[0] == "python3.%d" % start.MAXIMUM_MINOR_TRIED      # newest first
+        assert seen.index("python3.13") < seen.index("python3.12")
+
+    def test_finds_a_python_newer_than_any_the_list_was_written_for(self, start, monkeypatch):
+        """Someone who has just installed the newest Python was being told it was too old."""
+        monkeypatch.setattr(start.sys, "version_info", (3, 9, 6, "final", 0))
+        framework = "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3"
+        monkeypatch.setattr(start, "version_of", lambda p: (3, 14) if p == framework else None)
+        assert start.find_python() == framework
 
     def test_returns_nothing_when_there_is_no_suitable_python(self, start, monkeypatch):
         monkeypatch.setattr(start.sys, "version_info", (3, 9, 6, "final", 0))

@@ -50,6 +50,12 @@ STAMP = os.path.join(VENV_DIR, ".requirements-stamp")
 
 MINIMUM = (3, 11)
 MINIMUM_TEXT = "3.11"
+# How far up find_python() looks for a Python 3.x. Well above what exists, so
+# a newly released one is found without anybody having to edit this.
+MAXIMUM_MINOR_TRIED = 20
+# Where the installer from python.org puts each version it installs (Homebrew's
+# go under /opt/homebrew or /usr/local instead).
+MAC_FRAMEWORK = "/Library/Frameworks/Python.framework/Versions"
 
 # Extra settings for every program this file starts. Empty in a terminal.
 # Started from the icon on Windows, it holds the flag that stops each of them
@@ -274,14 +280,15 @@ def find_python():
         return sys.executable
 
     candidates = []
-    for minor in (13, 12, 11):
+    # Newest first, and well past the newest there is today: a list stopping at
+    # one version says "needs a newer Python" to a person who has just
+    # installed a newer one than the list's author had heard of.
+    for minor in range(MAXIMUM_MINOR_TRIED, MINIMUM[1] - 1, -1):
         name = "python3.%d" % minor
         candidates.append(name)
         candidates.append(os.path.join("/opt/homebrew/bin", name))
         candidates.append(os.path.join("/usr/local/bin", name))
-        candidates.append(
-            "/Library/Frameworks/Python.framework/Versions/3.%d/bin/python3" % minor
-        )
+        candidates.append(os.path.join(MAC_FRAMEWORK, "3.%d" % minor, "bin", "python3"))
     candidates.append("python3")
 
     for candidate in candidates:
