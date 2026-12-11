@@ -1802,6 +1802,58 @@ def create_app(host: str = "127.0.0.1") -> FastAPI:
 
         return _sse_response(event_stream())
 
+    @app.post("/api/settings/models-test-all")
+    def api_test_all_models(request: Request, body: TestModelBody):
+        """Test every model in the catalog, several at a time, and say how each went.
+
+        Models the provider says no longer exist are removed from the catalog,
+        so this leaves it holding only models that can be used.
+
+        Sends a stream of events: one ``result`` per model as it finishes
+        (``status`` is ``tested``, ``removed``, ``unreachable`` or ``failed``,
+        with ``done`` and ``total`` counts), then a final ``done``.
+        """
+        _require_unlocked(request)
+        professor = _validated_professor(body.professor)
+        from src.config import get_api_key
+        from src.models import load_model_catalog, save_model_catalog
+        from src.models.capabilities import (
+            apply_capability_report, probe_models_concurrently,
+        )
+
+        api_key, _ = get_api_key(professor)
+
+        def event_stream():
+            # Only this generator touches the catalog file; the background
+            # threads just ask the providers, so answers cannot overwrite each other.
+            catalog = load_model_catalog()
+            names = sorted(catalog.get("models", {}), key=str.lower)
+            removed = 0
+            for count, (name, report, error) in enumerate(
+                probe_models_concurrently(names, api_key), start=1
+            ):
+                if error:
+                    status, note = "failed", error
+                elif report.missing:
+                    catalog["models"].pop(name, None)
+                    save_model_catalog(catalog)
+                    removed += 1
+                    status, note = "removed", "no longer exists"
+                elif not report.reachable:
+                    status = "unreachable"
+                    note = report.unsettled[0] if report.unsettled else "could not be reached"
+                else:
+                    catalog["models"][name] = apply_capability_report(
+                        catalog["models"][name], report
+                    )
+                    save_model_catalog(catalog)
+                    status, note = "tested", ""
+                yield _sse({"type": "result", "model": name, "status": status,
+                            "note": note, "done": count, "total": len(names)})
+            yield _sse({"type": "done", "total": len(names), "removed": removed})
+
+        return _sse_response(event_stream())
+
     @app.post("/api/settings/models-update-pricing")
     def api_update_pricing(request: Request):
         """Fetch current prices for every catalog model from PortKey."""

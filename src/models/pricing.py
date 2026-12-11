@@ -307,7 +307,7 @@ def update_all_pricing() -> Dict[str, list]:
 
     This is the "check everything now" version of the automatic hourly refresh:
     it asks PortKey about each model right away and saves the new prices. Models
-    on your own endpoints have no published price and are left alone.
+    on your own endpoints (local or alternate URLs) are never asked about and are left alone.
 
     Returns:
         A dictionary of lists: ``'changed'`` (model names whose price moved),
@@ -320,7 +320,11 @@ def update_all_pricing() -> Dict[str, list]:
     result: Dict[str, list] = {"changed": [], "unchanged": [], "failed": [], "skipped": []}
     for name, entry in list(catalog["models"].items()):
         portkey_id = entry.get("portkey_id")
-        if not portkey_id:
+        # Models on an endpoint of this installation's own — a local server, a
+        # university cluster — have no PortKey price, and asking PortKey about
+        # their names could only find a different model by coincidence. They are
+        # recognised by what they are, not by lacking a price id.
+        if entry.get("endpoint") or entry.get("base_url") or ":" in name or not portkey_id:
             result["skipped"].append(name)
             continue
         try:

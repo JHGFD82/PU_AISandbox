@@ -375,3 +375,36 @@ class TestUpdatingPricesFromTheBrowser:
         heading = html.index("<h2>Model Catalog</h2>")
         assert heading < html.index('id="catalog-professor-field"') < html.index('id="models-list"')
         assert heading < html.index('id="test-all-models-btn"') < html.index('id="models-list"')
+
+
+class TestTestingTheWholeCatalogFromTheBrowser:
+    def test_it_needs_an_unlocked_session(self, client):
+        assert client.post("/api/settings/models-test-all",
+                           json={"professor": "smith"}).status_code == 401
+
+    def test_each_model_is_reported_and_one_that_is_gone_is_removed(
+        self, unlocked_client, a_catalog
+    ):
+        from unittest.mock import patch
+
+        from src.models.capabilities import CapabilityReport
+
+        good = CapabilityReport()
+        good.reachable = True
+        gone = CapabilityReport()
+        gone.missing = True
+
+        def fake(names, key, workers=4):
+            for n in names:
+                yield (n, gone if n == "old-text-model" else good, None)
+
+        with patch("src.models.capabilities.probe_models_concurrently", side_effect=fake), \
+             patch("src.config.get_api_key", return_value=("k", None)):
+            resp = unlocked_client.post("/api/settings/models-test-all",
+                                        json={"professor": "smith"})
+        events = [json.loads(line[6:]) for line in resp.text.split("\n") if line.startswith("data: ")]
+        results = {e["model"]: e["status"] for e in events if e["type"] == "result"}
+        assert results == {"gpt-4o": "tested", "old-text-model": "removed"}
+        assert events[-1] == {"type": "done", "total": 2, "removed": 1}
+        left = json.loads(a_catalog.read_text())["models"]
+        assert list(left) == ["gpt-4o"]

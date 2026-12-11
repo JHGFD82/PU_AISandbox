@@ -506,7 +506,7 @@ def _settings_test_model(args: argparse.Namespace) -> None:
     )
     from ..models import endpoint_model_name, remember_endpoint_model
     from ..models.capabilities import (
-        apply_capability_report, probe_model_capabilities, testing_target,
+        apply_capability_report, probe_models_concurrently,
     )
     from ..services.api_config import list_apis, parse_model_source
 
@@ -577,14 +577,13 @@ def _settings_test_model(args: argparse.Namespace) -> None:
     catalog = load_model_catalog()
     changed = 0
     gone: list[str] = []
-    for name in targets:
+    # Tested several at a time; answers arrive here one by one and only this
+    # loop touches the catalog file, so no two answers can overwrite each other.
+    for name, report, error in probe_models_concurrently(targets, api_key):
         print(f"{name}")
-        try:
-            client, asked_as = testing_target(name, api_key)
-        except ValueError as e:
-            print(f"  could not be tested — nothing changed\n  {e}")
+        if error:
+            print(f"  could not be tested — nothing changed\n  {error}")
             continue
-        report = probe_model_capabilities(asked_as, client)
         if report.missing:
             # Not a failure to test — there is nothing there to test. Named
             # separately because the answer is different: this entry is stale

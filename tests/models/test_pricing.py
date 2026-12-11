@@ -534,6 +534,10 @@ class TestUpdateAllPricing:
                          "last_sync": datetime.now().isoformat()},
                 "broken": {"portkey_id": "openai/broken", "input": 5.0, "output": 6.0},
                 "my_cluster:llama": {"endpoint": "my_cluster", "model": "llama"},
+                # Even carrying a PortKey id, a model on an alternate endpoint
+                # or a local server must never be asked about.
+                "local-with-id": {"portkey_id": "openai/local", "base_url": "http://localhost:8000"},
+                "my_cluster:with-id": {"portkey_id": "openai/other"},
             },
         }
 
@@ -543,6 +547,7 @@ class TestUpdateAllPricing:
                   "openai/same": {"input": 3.0, "output": 4.0}}
 
         def fake_fetch(pid, unit):
+            assert pid not in ("openai/local", "openai/other"), "asked about a local model"
             if pid not in prices:
                 raise RuntimeError("no pricing")
             return prices[pid]
@@ -560,7 +565,7 @@ class TestUpdateAllPricing:
         assert result["changed"] == ["moved"]
         assert result["unchanged"] == ["same"]
         assert result["failed"] == [("broken", "no pricing")]
-        assert result["skipped"] == ["my_cluster:llama"]
+        assert result["skipped"] == ["my_cluster:llama", "local-with-id", "my_cluster:with-id"]
 
     def test_new_prices_are_saved_and_a_failed_model_keeps_its_old_ones(self):
         cat, _, saved = self._run()

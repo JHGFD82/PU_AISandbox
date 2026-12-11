@@ -623,3 +623,42 @@ class TestTheLongestAnswerAModelCanGive:
     ])
     def test_a_figure_that_cannot_be_the_reason_is_ignored(self, message):
         assert stated_output_limit(message) is None
+
+
+class TestTestingSeveralModelsAtOnce:
+    """probe_models_concurrently(): every model answered once, errors kept apart."""
+
+    def test_every_model_comes_back_once_with_its_own_report(self, monkeypatch):
+        import src.models.capabilities as caps
+        from src.models.capabilities import probe_models_concurrently
+
+        monkeypatch.setattr(caps, "testing_target", lambda name, key: (object(), name))
+        reports = {n: CapabilityReport() for n in ("a", "b", "c", "d", "e")}
+        monkeypatch.setattr(caps, "probe_model_capabilities",
+                            lambda name, client, on_progress=None: reports[name])
+        seen = {name: (report, error)
+                for name, report, error in probe_models_concurrently(list(reports), "k", workers=3)}
+        assert set(seen) == set(reports)
+        assert all(seen[n] == (reports[n], None) for n in reports)
+
+    def test_a_model_that_cannot_be_tested_is_reported_without_stopping_the_rest(self, monkeypatch):
+        import src.models.capabilities as caps
+        from src.models.capabilities import probe_models_concurrently
+
+        def target(name, key):
+            if name == "gone-endpoint:x":
+                raise ValueError("endpoint is not set up")
+            return object(), name
+
+        def probe(name, client, on_progress=None):
+            if name == "explodes":
+                raise RuntimeError("boom")
+            return CapabilityReport()
+
+        monkeypatch.setattr(caps, "testing_target", target)
+        monkeypatch.setattr(caps, "probe_model_capabilities", probe)
+        out = {n: (r, e) for n, r, e in
+               probe_models_concurrently(["gone-endpoint:x", "explodes", "fine"], "k")}
+        assert out["gone-endpoint:x"] == (None, "endpoint is not set up")
+        assert out["explodes"][0] is None and "boom" in out["explodes"][1]
+        assert out["fine"][1] is None
