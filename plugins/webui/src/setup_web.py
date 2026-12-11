@@ -47,6 +47,9 @@ class PickFolderBody(BaseModel):
     """What the "Browse…" button sends: where the chooser should open."""
 
     start: str | None = None
+    # What the chooser's window says it is asking for. Left out, it asks about
+    # the settings location, which is the question the first page puts.
+    prompt: str | None = None
 
 
 class NewPersonBody(BaseModel):
@@ -536,6 +539,29 @@ async function send(path, payload) {
 """
 
 _PEOPLE_SCRIPT = "<script>" + _SEND + """
+// The shared folder's Browse button. Drawn only where there is a chooser to
+// open, so the button may be hidden, but it is always on the page.
+document.getElementById("browse-usage-btn").addEventListener("click", async function () {
+  const field = document.getElementById("usagepath");
+  const button = this;
+  const wording = button.textContent;
+  button.disabled = true;
+  button.textContent = "Choosing\\u2026";
+  try {
+    const data = await send("/pick", {
+      start: field.value,
+      prompt: "Choose the shared folder",
+    });
+    // A window closed without choosing leaves what was already typed alone.
+    if (data.path) field.value = data.path;
+  } catch (e) {
+    alert(e.message || "The file chooser could not be opened. Type the folder instead.");
+  } finally {
+    button.disabled = false;
+    button.textContent = wording;
+  }
+});
+
 document.getElementById("add-person").addEventListener("click", async () => {
   document.getElementById("people-error").hidden = true;
   const netid = document.getElementById("netid").value.trim();
@@ -673,7 +699,7 @@ def create_setup_app(on_complete) -> FastAPI:
             chosen = file_picker.choose(
                 kind="folder",
                 start=body.start,
-                prompt="Choose where the sandbox should keep your settings",
+                prompt=body.prompt or "Choose where the sandbox should keep your settings",
             )
         except file_picker.PickerUnavailable as e:
             return JSONResponse({"path": None, "error": str(e)}, status_code=503)
