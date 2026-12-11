@@ -391,6 +391,27 @@
       <p class="hint">
         The models available for use in the Princeton AI sandbox.
       </p>
+      <div class="inline-fields" id="catalog-actions">
+        <div id="catalog-professor-row">
+          <label for="catalog-professor-field">Test with whose key</label>
+          <div class="combobox" id="catalog-professor-combobox">
+            <input class="combobox-field" id="catalog-professor-field" type="text"
+                   readonly autocomplete="off" role="combobox" aria-expanded="false"
+                   aria-controls="catalog-professor-list">
+            <button type="button" class="combobox-toggle"
+                    id="catalog-professor-toggle-btn"
+                    aria-label="Show the list of professors"
+                    title="Show the list of professors">
+              {{ icons.chevron_down() }}
+            </button>
+            <div class="combobox-list" id="catalog-professor-list"
+                 role="listbox" hidden></div>
+          </div>
+        </div>
+        <button type="button" class="secondary" id="test-all-models-btn">Test all</button>
+        <button type="button" class="secondary" id="update-pricing-btn">Update pricing</button>
+      </div>
+      <p class="hint" id="models-bulk-status" hidden></p>
       <!-- Shown only while there are none. Which models exist depends on the
            institution rather than on this software, so nothing can be shipped
            and nothing can be guessed for somebody — but leaving them with an
@@ -399,11 +420,6 @@
         <strong>There are no models available.</strong>
       </p>
       <div id="models-list"></div>
-      <div class="actions after-a-list">
-        <button type="button" class="secondary" id="test-all-models-btn">Test all</button>
-        <button type="button" class="secondary" id="update-pricing-btn">Update pricing</button>
-      </div>
-      <p class="hint" id="models-bulk-status" hidden></p>
       <form id="add-model-form" class="after-a-list">
         <h3>Adding a new model</h3>
         <p class="hint field-note">Refer to the <a href="https://princeton.service-now.com/service?id=kb_article_view&amp;sysparm_article=KB0014337" target="_blank" rel="noopener">Princeton University AI Sandbox Service</a> article on Service Now for the list of models available in the AI Sandbox. Model names are constructed with both provider and model name, separated by a slash — for example:</p>
@@ -1191,13 +1207,15 @@ async function loadPreferences() {
 // field, because the field shows a person's name and the request needs their
 // netID, and the two are not the same string.
 let addModelProfessor = "";
+// The picker above the catalog is its own choice, so testing the catalog and
+// adding a model can be billed to different people.
+let catalogProfessor = "";
 
-function renderModelProfessors(data) {
-  const field = document.getElementById("add-model-professor-field");
-  const list = document.getElementById("add-model-professor-list");
-  const row = document.getElementById("add-model-professor-row");
-  const still_there = data.professors.some(p => p.netid === addModelProfessor);
-  if (!still_there) addModelProfessor = "";
+function fillProfessorPicker(prefix, data, current, choose) {
+  const field = document.getElementById(`${prefix}-professor-field`);
+  const list = document.getElementById(`${prefix}-professor-list`);
+  const row = document.getElementById(`${prefix}-professor-row`);
+  if (!data.professors.some(p => p.netid === current)) current = "";
   list.replaceChildren();
   data.professors.forEach(p => {
     const label = `${p.name} (${p.netid})`;
@@ -1206,26 +1224,34 @@ function renderModelProfessors(data) {
     option.setAttribute("role", "option");
     option.textContent = label;
     option.addEventListener("click", () => {
-      addModelProfessor = p.netid;
+      choose(p.netid);
       field.value = label;
-      closeCombobox("add-model-professor");
+      closeCombobox(`${prefix}-professor`);
     });
     list.appendChild(option);
     // The first is chosen by default, the way a <select> shows its first
     // option — otherwise the box sits empty and the button looks broken.
-    if (!addModelProfessor) {
-      addModelProfessor = p.netid;
+    if (!current) {
+      current = p.netid;
       field.value = label;
-    } else if (p.netid === addModelProfessor) {
+    } else if (p.netid === current) {
       field.value = label;
     }
   });
   if (!data.professors.length) field.value = "";
   row.style.display = data.professors.length > 1 ? "" : "none";
+  choose(current);
+}
+
+function renderModelProfessors(data) {
+  fillProfessorPicker("add-model", data, addModelProfessor, v => { addModelProfessor = v; });
+  fillProfessorPicker("catalog", data, catalogProfessor, v => { catalogProfessor = v; });
   document.getElementById("add-model-btn").disabled = !data.professors.length;
+  document.getElementById("test-all-models-btn").disabled = !data.professors.length;
 }
 
 wireCombobox("add-model-professor");
+wireCombobox("catalog-professor");
 
 function modelRow(m) {
   const row = document.createElement("div");
@@ -1279,7 +1305,7 @@ document.getElementById("models-list").addEventListener("click", async (ev) => {
   const button = ev.target.closest("[data-test-model]");
   if (!button) return;
   const name = button.dataset.testModel;
-  const professor = addModelProfessor;
+  const professor = catalogProfessor;
   if (!professor) { alert("Add a professor first — testing a model needs an API key."); return; }
   button.disabled = true;
   button.textContent = "Testing…";
@@ -1322,7 +1348,7 @@ document.getElementById("models-list").addEventListener("click", async (ev) => {
 document.getElementById("test-all-models-btn").addEventListener("click", async (ev) => {
   const button = ev.currentTarget;
   const status = document.getElementById("models-bulk-status");
-  const professor = addModelProfessor;
+  const professor = catalogProfessor;
   if (!professor) { alert("Add a professor first — testing a model needs an API key."); return; }
   const names = [...document.querySelectorAll("[data-test-model]")].map(b => b.dataset.testModel);
   if (!names.length) return;
