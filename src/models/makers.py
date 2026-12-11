@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ..file_writing import write_in_one_step
+from .certificates import certificate_advice
 
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 
@@ -157,6 +158,9 @@ def _fetch() -> Dict[str, Any]:
         with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # nosec B310
             data = json.loads(response.read())
     except (urllib.error.URLError, OSError, ValueError) as error:
+        advice = certificate_advice(error)
+        if advice:
+            raise RuntimeError(advice) from error
         raise RuntimeError(f"Could not read OpenRouter's list of models: {error}") from error
     models = data.get("data") if isinstance(data, dict) else None
     if not isinstance(models, list) or not models:
